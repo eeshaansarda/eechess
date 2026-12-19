@@ -1,9 +1,12 @@
 import { createEmptyCard, fsrs, Rating, State, type Card } from "ts-fsrs";
+import { groupOf, isScoredFor, shareAtOwnRating } from "./maia/findability";
 import type { DrillState, Mistake, SerializedCard } from "./types";
 
 const scheduler = fsrs();
 
 export const DAILY_LIMIT = 10;
+/** Stretch drills are added on top of the daily limit, a few at a time. */
+export const DAILY_STRETCH = 2;
 
 export function serializeCard(c: Card): SerializedCard {
   return {
@@ -63,25 +66,44 @@ export function recordAttempt(state: DrillState, solvedFirstTry: boolean, now: D
 }
 
 /**
- * Today's queue: positions that are due and have not been attempted today,
- * blunders before mistakes, then the longest overdue first, capped so that
- * attempts already made today count against the limit.
+ * Today's queue. Within-reach positions that are due and not yet attempted
+ * today come first: blunders before mistakes, then the ones most players at
+ * your rating find, then the longest overdue; attempts already made today count
+ * against the limit. Up to DAILY_STRETCH stretch positions follow. Out-of-reach
+ * positions are never queued (see `outOfReach`). Without a rating or Maia-3
+ * scores every position counts as within reach and the order is blunders first,
+ * then longest overdue.
  */
-export function buildQueue(mistakes: Mistake[], drills: Map<string, DrillState>, now: Date, limit = DAILY_LIMIT): Mistake[] {
+export function buildQueue(mistakes: Mistake[], drills: Map<string, DrillState>, now: Date, limit = DAILY_LIMIT, playerRating: number | null = null): Mistake[] {
   const day = localDay(now);
-  let doneToday = 0;
-  for (const d of drills.values()) if (d.attemptDays.includes(day)) doneToday++;
-  const room = Math.max(0, limit - doneToday);
+  const byId = new Map(mistakes.map((m) => [m.id, m]));
+  let reachDone = 0;
+  let stretchDone = 0;
+  for (const d of drills.values()) {
+    if (!d.attemptDays.includes(day)) continue;
+    const m = byId.get(d.mistakeId);
+    if (m && groupOf(m, playerRating) === "stretch") stretchDone++;
+    else reachDone++;
+  }
 
+  const dueAt = (m: Mistake) => drills.get(m.id)?.card.due ?? m.createdAt;
+  const share = (m: Mistake) => (m.findability && isScoredFor(m, playerRating) ? shareAtOwnRating(m.findability) : 0);
   const candidates = mistakes.filter((m) => {
     const d = drills.get(m.id);
-    if (!d) return true;
-    return !d.attemptDays.includes(day) && d.card.due <= now.getTime();
+    return !d || (!d.attemptDays.includes(day) && d.card.due <= now.getTime());
   });
-  const dueAt = (m: Mistake) => drills.get(m.id)?.card.due ?? m.createdAt;
-  candidates.sort((a, b) => {
-    if (a.severity !== b.severity) return a.severity === "blunder" ? -1 : 1;
-    return dueAt(a) - dueAt(b);
-  });
-  return candidates.slice(0, room);
+  const ordered = (group: "reach" | "stretch") =>
+    candidates
+      .filter((m) => groupOf(m, playerRating) === group)
+      .sort((a, b) => {
+        if (a.severity !== b.severity) return a.severity === "blunder" ? -1 : 1;
+        if (share(a) !== share(b)) return share(b) - share(a);
+        return dueAt(a) - dueAt(b);
+      });
+  return [...ordered("reach").slice(0, Math.max(0, limit - reachDone)), ...ordered("stretch").slice(0, Math.max(0, DAILY_STRETCH - stretchDone))];
+}
+
+/** Positions Maia-3 says most players at your rating would not find: shown as ideas, never drilled, most severe first. */
+export function outOfReach(mistakes: Mistake[], playerRating: number | null): Mistake[] {
+  return mistakes.filter((m) => groupOf(m, playerRating) === "out").sort((a, b) => b.winChanceDrop - a.winChanceDrop);
 }

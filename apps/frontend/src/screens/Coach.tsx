@@ -6,11 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { IdbCoachStore } from "@/coach/idbStore";
 import { DEFAULT_SETTINGS, parseSnapshot, type CoachStore } from "@/coach/store";
-import { analysePending, clusterBy, importChesscomArchiveText, importGames, PHASES } from "@/coach/service";
-import { buildQueue, newDrillState, recordAttempt } from "@/coach/scheduler";
+import { analysePending, clusterBy, importChesscomArchiveText, importGames, PHASES, scoreMistakes } from "@/coach/service";
+import { ANALYSIS_DEPTH } from "@/coach/analyse";
+import { clampRating, groupOf, isScoredFor, ratingWindow, resolvePlayerRating, WINDOW_BELOW } from "@/coach/maia/findability";
+import { buildQueue, newDrillState, outOfReach, recordAttempt } from "@/coach/scheduler";
 import type { CoachGame, CoachSettings, DrillState, Mistake } from "@/coach/types";
 
-type Tab = "drill" | "patterns" | "data";
+type Tab = "drill" | "ideas" | "patterns" | "data";
 
 const board = {
   customDarkSquareStyle: { backgroundColor: "#475569" },
@@ -26,6 +28,8 @@ export default function Coach() {
   const [drills, setDrills] = useState<Map<string, DrillState>>(new Map());
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const playerRating = useMemo(() => resolvePlayerRating(settings, games), [settings, games]);
 
   const reload = useCallback(async () => {
     setSettings(await store.getSettings());
@@ -48,6 +52,45 @@ export default function Coach() {
     }
   }
 
+  /** Scores every drill Maia-3 has not yet judged for this rating; a failure leaves drills usable, unscored. */
+  async function scoreAll(prefix: string): Promise<string> {
+    const saved = await store.getSettings();
+    const rating = resolvePlayerRating(saved, await store.getGames());
+    if (!saved.useMaia || rating === null) return "";
+    if ((await store.getMistakes()).every((m) => isScoredFor(m, rating))) return "";
+    const { WorkerMaia } = await import("@/coach/maia/client");
+    const maia = new WorkerMaia();
+    let stockfish: { terminate(): void } | null = null;
+    try {
+      setStatus(`${prefix} Loading Maia-3 (first time downloads about 46 MB)…`);
+      await maia.load((loaded, total) => setStatus(`${prefix} Downloading Maia-3: ${Math.round((loaded / total) * 100)}%`));
+      const { WorkerEngine } = await import("@/coach/engine");
+      const n = await scoreMistakes(store, rating, maia, () => {
+        const e = new WorkerEngine();
+        stockfish = e;
+        return e;
+      }, ANALYSIS_DEPTH, (d, t) => setStatus(`${prefix} Scoring drills with Maia-3: ${d} of ${t}…`));
+      return n ? ` Scored ${n} drills for rating ${rating}.` : "";
+    } catch (e) {
+      return ` Maia-3 scoring failed, so drills use the plain order: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      (stockfish as { terminate(): void } | null)?.terminate();
+      maia.terminate();
+    }
+  }
+
+  async function rescore() {
+    setBusy(true);
+    try {
+      await store.saveSettings(settings);
+      const note = await scoreAll("");
+      setStatus(note.trim() || "Drills are already scored for this rating.");
+    } finally {
+      setBusy(false);
+      await reload();
+    }
+  }
+
   async function importAndAnalyse() {
     setBusy(true);
     try {
@@ -56,7 +99,7 @@ export default function Coach() {
       const prefix = `Imported ${added} new games.${errors.length ? ` ${errors.join(" ")}` : ""}`;
       setStatus(`${prefix} Analysing…`);
       const found = await analyseAll(prefix);
-      setStatus(`${prefix} Found ${found} new mistakes.`);
+      setStatus(`${prefix} Found ${found} new mistakes.${await scoreAll(`${prefix} Found ${found} new mistakes.`)}`);
     } catch (e) {
       setStatus(e instanceof Error ? e.message : String(e));
     } finally {
@@ -72,7 +115,7 @@ export default function Coach() {
       const added = await importChesscomArchiveText(store, await file.text(), settings.chesscomUsername.trim());
       const prefix = `Imported ${added} new chess.com games.`;
       const found = await analyseAll(prefix);
-      setStatus(`${prefix} Found ${found} new mistakes.`);
+      setStatus(`${prefix} Found ${found} new mistakes.${await scoreAll(`${prefix} Found ${found} new mistakes.`)}`);
     } catch (e) {
       setStatus(e instanceof Error ? e.message : String(e));
     } finally {
@@ -89,9 +132,9 @@ export default function Coach() {
           <Link to="/" className="text-slate-300 underline">Home</Link>
         </div>
         <div className="mt-4 flex gap-2">
-          {(["drill", "patterns", "data"] as Tab[]).map((t) => (
+          {(["drill", "ideas", "patterns", "data"] as Tab[]).map((t) => (
             <Button key={t} variant={tab === t ? "secondary" : "ghost"} onClick={() => setTab(t)}>
-              {t === "drill" ? "Drill" : t === "patterns" ? "Patterns" : "Games & data"}
+              {t === "drill" ? "Drill" : t === "ideas" ? "Ideas" : t === "patterns" ? "Patterns" : "Games & data"}
             </Button>
           ))}
         </div>
@@ -99,10 +142,11 @@ export default function Coach() {
           {games.length} games, {mistakes.length} mistakes. Everything is stored in this browser only.
         </p>
         <div className="mt-6">
-          {tab === "drill" && <Drill mistakes={mistakes} games={games} drills={drills} store={store} onChange={reload} />}
+          {tab === "drill" && <Drill mistakes={mistakes} games={games} drills={drills} store={store} playerRating={playerRating} onChange={reload} />}
+          {tab === "ideas" && <Ideas mistakes={mistakes} games={games} playerRating={playerRating} />}
           {tab === "patterns" && <Patterns mistakes={mistakes} />}
           {tab === "data" && (
-            <DataPanel store={store} settings={settings} setSettings={setSettings} status={status} busy={busy} onImport={importAndAnalyse} onArchive={importArchive} onChange={reload} setStatus={setStatus} />
+            <DataPanel store={store} settings={settings} setSettings={setSettings} status={status} busy={busy} playerRating={playerRating} onRescore={rescore} onImport={importAndAnalyse} onArchive={importArchive} onChange={reload} setStatus={setStatus} />
           )}
         </div>
       </div>
@@ -110,9 +154,9 @@ export default function Coach() {
   );
 }
 
-function Drill({ mistakes, games, drills, store, onChange }: { mistakes: Mistake[]; games: CoachGame[]; drills: Map<string, DrillState>; store: CoachStore; onChange: () => Promise<void> }) {
+function Drill({ mistakes, games, drills, store, playerRating, onChange }: { mistakes: Mistake[]; games: CoachGame[]; drills: Map<string, DrillState>; store: CoachStore; playerRating: number | null; onChange: () => Promise<void> }) {
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
-  const queue = useMemo(() => buildQueue(mistakes, drills, new Date()), [mistakes, drills]);
+  const queue = useMemo(() => buildQueue(mistakes, drills, new Date(), undefined, playerRating), [mistakes, drills, playerRating]);
   const current = queue.find((m) => !skipped.has(m.id));
   if (!current) {
     return <p className="text-slate-300">{mistakes.length ? "Nothing due today. Come back tomorrow." : "No mistakes yet. Add your usernames under Games & data and import."}</p>;
@@ -124,6 +168,7 @@ function Drill({ mistakes, games, drills, store, onChange }: { mistakes: Mistake
       mistake={current}
       game={game}
       remaining={queue.length}
+      playerRating={playerRating}
       onFinish={async (firstTry) => {
         const base = drills.get(current.id) ?? newDrillState(current.id, new Date());
         await store.putDrill(recordAttempt(base, firstTry, new Date()));
@@ -134,7 +179,7 @@ function Drill({ mistakes, games, drills, store, onChange }: { mistakes: Mistake
   );
 }
 
-function DrillCard({ mistake, game, remaining, onFinish, onSkip }: { mistake: Mistake; game?: CoachGame; remaining: number; onFinish: (firstTry: boolean) => Promise<void>; onSkip: () => void }) {
+function DrillCard({ mistake, game, remaining, playerRating, onFinish, onSkip }: { mistake: Mistake; game?: CoachGame; remaining: number; playerRating: number | null; onFinish: (firstTry: boolean) => Promise<void>; onSkip: () => void }) {
   const [fen, setFen] = useState(mistake.fen);
   const [wrongs, setWrongs] = useState(0);
   const [solved, setSolved] = useState(false);
@@ -174,6 +219,7 @@ function DrillCard({ mistake, game, remaining, onFinish, onSkip }: { mistake: Mi
       <div className="flex flex-col gap-3">
         <p className="text-slate-400">{remaining} left today · {mistake.severity} · {mistake.phase} · {mistake.opening}</p>
         <p className="text-xl">Find a better move for {mistake.playerColor === "w" ? "White" : "Black"}.</p>
+        <FindNote mistake={mistake} playerRating={playerRating} />
         <p className="min-h-12 text-slate-200">{message}</p>
         {solved && game && (
           <a className="text-sky-300 underline" href={`${game.url}#${mistake.ply + 1}`} target="_blank" rel="noreferrer">Open the original game</a>
@@ -184,6 +230,43 @@ function DrillCard({ mistake, game, remaining, onFinish, onSkip }: { mistake: Mi
           <Button variant="ghost" onClick={onSkip}>Skip for now</Button>
         )}
       </div>
+    </div>
+  );
+}
+
+function FindNote({ mistake, playerRating }: { mistake: Mistake; playerRating: number | null }) {
+  const f = mistake.findability;
+  if (!f || playerRating === null || f.centre !== clampRating(playerRating) || f.findRating === null) return null;
+  const floor = ratingWindow(playerRating)[0];
+  const text = f.findRating <= floor ? `Players rated ${floor} or lower find this at least half the time.` : `Players rated ${f.findRating} find this half the time.`;
+  const stretch = groupOf(mistake, playerRating) === "stretch";
+  return <p className="text-sm text-slate-400">{text}{stretch ? " A stretch for you." : ""}</p>;
+}
+
+function Ideas({ mistakes, games, playerRating }: { mistakes: Mistake[]; games: CoachGame[]; playerRating: number | null }) {
+  const [shown, setShown] = useState(10);
+  const ideas = outOfReach(mistakes, playerRating);
+  if (!ideas.length) return <p className="text-slate-300">Nothing here. Positions that few players at your rating would find appear here as ideas to study, not drills.</p>;
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-sm text-slate-400">Maia-3 says few players at your rating find these in a game. They are not drilled; study the idea and the line.</p>
+      {ideas.slice(0, shown).map((m) => {
+        const game = games.find((g) => g.key === m.gameKey);
+        const f = m.findability;
+        return (
+          <div key={m.id} className="grid gap-4 md:grid-cols-[16rem_1fr]">
+            <Chessboard position={m.fen} arePiecesDraggable={false} boardWidth={256} boardOrientation={m.playerColor === "b" ? "black" : "white"} {...board} />
+            <div className="flex flex-col gap-1">
+              <p className="text-slate-400">{m.severity} · {m.phase} · {m.opening}</p>
+              <p>You played {m.playedSan}; better was <span className="font-semibold">{m.bestSan}</span>.</p>
+              <p className="text-slate-300">Line: {m.line.join(" ")}</p>
+              <p className="text-sm text-slate-400">{f?.findRating ? `Players rated about ${f.findRating} find this half the time.` : f ? `Not even players rated ${f.centre + 500} find this half the time.` : ""}</p>
+              {game && <a className="text-sky-300 underline" href={`${game.url}#${m.ply + 1}`} target="_blank" rel="noreferrer">Open the original game</a>}
+            </div>
+          </div>
+        );
+      })}
+      {ideas.length > shown && <Button variant="secondary" onClick={() => setShown(shown + 10)}>Show more</Button>}
     </div>
   );
 }
@@ -212,7 +295,7 @@ function Patterns({ mistakes }: { mistakes: Mistake[] }) {
   );
 }
 
-function DataPanel({ store, settings, setSettings, status, busy, onImport, onArchive, onChange, setStatus }: { store: CoachStore; settings: CoachSettings; setSettings: (s: CoachSettings) => void; status: string; busy: boolean; onImport: () => void; onArchive: (f: File) => void; onChange: () => Promise<void>; setStatus: (s: string) => void }) {
+function DataPanel({ store, settings, setSettings, playerRating, status, busy, onRescore, onImport, onArchive, onChange, setStatus }: { store: CoachStore; settings: CoachSettings; setSettings: (s: CoachSettings) => void; playerRating: number | null; status: string; busy: boolean; onRescore: () => void; onImport: () => void; onArchive: (f: File) => void; onChange: () => Promise<void>; setStatus: (s: string) => void }) {
   async function exportFile() {
     const blob = new Blob([JSON.stringify(await store.exportAll())], { type: "application/json" });
     const a = document.createElement("a");
@@ -241,6 +324,14 @@ function DataPanel({ store, settings, setSettings, status, busy, onImport, onArc
       <label className="flex flex-col gap-1">Games to fetch per site
         <Input type="number" min={1} max={300} value={settings.maxGamesPerImport} onChange={(e) => setSettings({ ...settings, maxGamesPerImport: Math.max(1, Number(e.target.value) || 1) })} />
       </label>
+      <label className="flex flex-col gap-1">Your rating, on Lichess's scale
+        <Input type="number" min={600} max={2600} placeholder={playerRating === null ? "Import games first" : `${playerRating} (from your latest game)`} value={settings.playerRating ?? ""} onChange={(e) => setSettings({ ...settings, playerRating: e.target.value === "" ? null : Math.max(0, Number(e.target.value) || 0) })} onBlur={() => !busy && onRescore()} />
+        <span className="text-xs text-slate-400">Drills are picked by how often players at this rating find the move. chess.com ratings run about 200 to 400 below Lichess, so add that if you play there. Leave blank to use your latest Lichess game (chess.com ratings get +{WINDOW_BELOW}).</span>
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={settings.useMaia} onChange={(e) => setSettings({ ...settings, useMaia: e.target.checked })} />
+        Pick drills with Maia-3 (downloads about 46 MB once)
+      </label>
       <Button disabled={busy} onClick={onImport}>{busy ? "Working…" : "Import and analyse"}</Button>
       <p className="min-h-6 text-slate-300">{status}</p>
       <label className="text-sm text-slate-300">If chess.com refuses the request, save a month from <span className="font-mono">api.chess.com/pub/player/NAME/games/YYYY/MM</span> and import it here:
@@ -253,7 +344,7 @@ function DataPanel({ store, settings, setSettings, status, busy, onImport, onArc
           <input type="file" accept="application/json" className="hidden" onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
         </label>
       </div>
-      <p className="text-xs text-slate-400">Browser storage can be cleared, so export now and then. Analysis uses Stockfish (stockfish.js, GPL-3.0); review timing uses ts-fsrs.</p>
+      <p className="text-xs text-slate-400">Browser storage can be cleared, so export now and then. Analysis uses Stockfish (stockfish.js, GPL-3.0); review timing uses ts-fsrs. Drill picking uses <a className="underline" href="https://github.com/CSSLab/maia3">Maia-3</a> (CSSLab, AGPL-3.0), model file from the <a className="underline" href="https://github.com/CSSLab/maia-platform-frontend">maiachess.com frontend</a> (GPL-3.0), run with onnxruntime-web.</p>
     </div>
   );
 }

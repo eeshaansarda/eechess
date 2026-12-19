@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildQueue, newDrillState, recordAttempt } from "./scheduler";
+import { buildQueue, newDrillState, outOfReach, recordAttempt } from "./scheduler";
 import type { DrillState, Mistake } from "./types";
 
 const at = (iso: string) => new Date(iso);
@@ -68,5 +68,45 @@ describe("daily queue", () => {
     const drills = new Map([["m0", recordAttempt(newDrillState("m0", earlier), true, earlier)]]);
     drills.get("m0")!.card.due = at("2026-03-20T09:00:00").getTime();
     expect(buildQueue([mistake("m0", "blunder", 0)], drills, now)).toHaveLength(0);
+  });
+});
+
+describe("daily queue with Maia-3 findability, for a player rated 1400", () => {
+  const now = at("2026-03-05T09:00:00");
+  const RATING = 1400;
+  // shares[3] is the share at the player's own rating; find rating decides the group.
+  const scored = (id: string, severity: "mistake" | "blunder", findRating: number | null, shareAtOwn: number): Mistake => ({
+    ...mistake(id, severity, 0),
+    findability: { centre: 1400, right: [], shares: [0, 0, 0, shareAtOwn, 0, 0, 0, 0, 0], findRating },
+  });
+
+  it("queues within-reach positions first, blunders then the most findable, then at most 2 stretch, and never out of reach", () => {
+    const ms = [
+      scored("out", "blunder", null, 0.01),
+      scored("stretch1", "blunder", 1800, 0.2),
+      scored("stretch2", "blunder", 1750, 0.2),
+      scored("stretch3", "blunder", 1700, 0.2),
+      scored("reachMistake", "mistake", 1300, 0.9),
+      scored("reachHard", "blunder", 1600, 0.3),
+      scored("reachEasy", "blunder", 1350, 0.7),
+    ];
+    expect(buildQueue(ms, new Map(), now, 10, RATING).map((m) => m.id)).toEqual(["reachEasy", "reachHard", "reachMistake", "stretch1", "stretch2"]);
+  });
+
+  it("lists out-of-reach positions as ideas, biggest loss first", () => {
+    const a = { ...scored("a", "mistake", null, 0), winChanceDrop: 0.25 };
+    const b = { ...scored("b", "blunder", 2300, 0), winChanceDrop: 0.6 };
+    expect(outOfReach([scored("c", "blunder", 1500, 0.5), a, b], RATING).map((m) => m.id)).toEqual(["b", "a"]);
+  });
+
+  it("counts a stretch attempt made today against the 2 stretch drills, not against the 10", () => {
+    const ms = [scored("s1", "blunder", 1800, 0.2), scored("s2", "blunder", 1800, 0.2), scored("s3", "blunder", 1800, 0.2), scored("r1", "blunder", 1300, 0.5)];
+    const drills = new Map([["s1", recordAttempt(newDrillState("s1", now), true, now)]]);
+    expect(buildQueue(ms, drills, now, 10, RATING).map((m) => m.id)).toEqual(["r1", "s2"]);
+  });
+
+  it("treats positions scored for another rating window as within reach until rescored", () => {
+    const stale = { ...scored("x", "blunder", 2500, 0.01), findability: { centre: 1000, right: [], shares: [], findRating: 2500 } };
+    expect(buildQueue([stale], new Map(), now, 10, RATING)).toHaveLength(1);
   });
 });

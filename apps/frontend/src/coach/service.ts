@@ -1,4 +1,6 @@
-import { analyseGame, type Engine } from "./analyse";
+import { analyseGame, type Engine, type MultiPvEngine } from "./analyse";
+import { clampRating, isScoredFor, makeFindability, ratingWindow, rightMoves, sharesFromProbabilities } from "./maia/findability";
+import type { MaiaScorer } from "./maia/client";
 import { fetchChesscomGames, fetchLichessGames, parseChesscomArchive } from "./importers";
 import type { CoachStore } from "./store";
 import type { Mistake, Phase, Site } from "./types";
@@ -53,6 +55,39 @@ export async function analysePending(store: CoachStore, engine: Engine, onProgre
   }
   onProgress(pending.length, pending.length);
   return found;
+}
+
+export const RIGHT_MOVE_LINES = 8;
+
+/**
+ * Ask Maia-3 how findable each unscored (or differently-scored) mistake is for
+ * this player. The right answers come from Stockfish once and are kept, so a
+ * rating change only reruns Maia-3.
+ */
+export async function scoreMistakes(
+  store: CoachStore,
+  playerRating: number,
+  maia: MaiaScorer,
+  engine: () => MultiPvEngine,
+  depth: number,
+  onProgress: (done: number, total: number) => void = () => {},
+): Promise<number> {
+  const todo = (await store.getMistakes()).filter((m) => !isScoredFor(m, playerRating));
+  const window = ratingWindow(clampRating(playerRating));
+  let stockfish: MultiPvEngine | null = null;
+  for (let i = 0; i < todo.length; i++) {
+    onProgress(i, todo.length);
+    const m = todo[i];
+    let right = m.findability?.right;
+    if (!right) {
+      stockfish ??= engine();
+      right = rightMoves(await stockfish.evaluateMulti(m.fen, depth, RIGHT_MOVE_LINES));
+    }
+    const shares = sharesFromProbabilities(await maia.probabilities(m.fen, window), right);
+    await store.addMistakes([{ ...m, findability: makeFindability(playerRating, right, shares) }]);
+  }
+  onProgress(todo.length, todo.length);
+  return todo.length;
 }
 
 export interface Cluster {

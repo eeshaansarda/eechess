@@ -23,7 +23,7 @@ export interface CoachStore {
   importAll(s: CoachSnapshot): Promise<void>;
 }
 
-export const DEFAULT_SETTINGS: CoachSettings = { lichessUsername: "", chesscomUsername: "", maxGamesPerImport: 50 };
+export const DEFAULT_SETTINGS: CoachSettings = { lichessUsername: "", chesscomUsername: "", maxGamesPerImport: 50, playerRating: null, useMaia: true };
 
 export function parseSnapshot(text: string): CoachSnapshot {
   const s = JSON.parse(text);
