@@ -29,6 +29,9 @@ function App() {
           }} size="lg" variant="secondary" className="mt-8 w-full max-w-xs py-6 text-xl font-semibold">
             Play Online
           </Button>
+          <Button onClick={() => navigate('/coach')} size="lg" variant="ghost" className="mt-3 w-full max-w-xs py-6 text-xl font-semibold">
+            Coach
+          </Button>
           <p className="mt-4 text-slate-400">{/*TODO*/}123 users online</p>
         </div>
       </div>

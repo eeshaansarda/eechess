@@ -98,6 +98,15 @@ eechess/
    - Frontend: http://localhost:5173
    - Backend WebSocket: ws://localhost:8080
 
+## 🧠 Coach
+
+Open `/coach` in the web app. Enter your Lichess and/or chess.com username, import your games, and the Coach finds your mistakes with Stockfish 19 (lite, single-threaded, in a Web Worker) and drills them back to you as daily puzzles, scheduled with ts-fsrs. A position counts as learned only when you solve it again on a later day.
+
+- All data stays in your browser (IndexedDB). Use **Export all data** to back it up; browser storage can be cleared.
+- Storage goes through the `CoachStore` interface in `apps/frontend/src/coach/store.ts`, so a server-backed store can replace the IndexedDB one later without touching the UI, importers or analysis.
+- chess.com sometimes refuses browser requests (Cloudflare challenge). If so, save a month from `https://api.chess.com/pub/player/NAME/games/YYYY/MM` and use the file import.
+- New packages: `stockfish` (the engine; **GPL-3.0**), `ts-fsrs` (the review scheduler). Tests: `pnpm --filter frontend test`.
+
 ## 🎮 How to Play
 
 1. Navigate to the application in your browser
