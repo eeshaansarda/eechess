@@ -2,12 +2,29 @@ export type Site = "lichess" | "chesscom";
 export type Color = "w" | "b";
 export type Phase = "opening" | "middlegame" | "endgame";
 export type Severity = "mistake" | "blunder";
+export type Group = "reach" | "stretch" | "out";
+
+/** Maia-3's view of how findable a mistake's right answer is, for one 9-rating window. */
+export interface Findability {
+  /** Window centre: the clamped player rating; ratings asked are centre-300 to centre+500 in steps of 100. */
+  centre: number;
+  /** Right answers in UCI. */
+  right: string[];
+  /** Share of players at each window rating who play a right move. */
+  shares: number[];
+  /** Rating where the share first reaches one half; null if it never does within the window. */
+  findRating: number | null;
+}
 
 export interface CoachSettings {
   lichessUsername: string;
   chesscomUsername: string;
   /** Upper bound on games fetched per site per import, so the first analysis stays minutes, not hours. */
   maxGamesPerImport: number;
+  /** Rating Maia-3 judges findability against; null derives it from the latest imported game. */
+  playerRating: number | null;
+  /** Score drills with Maia-3 (a one-time download of about 46 MB). */
+  useMaia: boolean;
 }
 
 export interface CoachGame {
@@ -48,6 +65,7 @@ export interface Mistake {
   opening: string;
   phase: Phase;
   createdAt: number;
+  findability?: Findability;
 }
 
 export interface DrillState {

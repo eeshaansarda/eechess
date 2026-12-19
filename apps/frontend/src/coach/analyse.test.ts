@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { describe, expect, it } from "vitest";
 import { analyseGame, type Engine, type EngineEval } from "./analyse";
-import { parseInfo } from "./engine";
+import { parseInfo, parseMultiPv } from "./engine";
 import type { CoachGame } from "./types";
 
 // Real Stockfish 19 lite (the same build the browser worker loads), run as a Node child process.
@@ -57,4 +57,17 @@ describe("analysis with the real engine", () => {
       engine.stop();
     }
   }, 30000);
+});
+
+describe("reading a MultiPV search", () => {
+  it("keeps each line's deepest score and first move, best line first", () => {
+    const lines = [
+      "info depth 11 seldepth 15 multipv 1 score cp 30 nodes 900 nps 1 pv e2e4 e7e5",
+      "info depth 11 seldepth 14 multipv 2 score cp 20 nodes 900 nps 1 pv d2d4 d7d5",
+      "info depth 12 seldepth 16 multipv 1 score cp 34 nodes 1900 nps 1 pv e2e4 c7c5 g1f3",
+      "info depth 12 seldepth 15 multipv 2 score mate -3 nodes 1900 nps 1 pv d2d4 d7d5",
+      "bestmove e2e4 ponder c7c5",
+    ];
+    expect(parseMultiPv(lines)).toEqual([{ uci: "e2e4", cp: 34 }, { uci: "d2d4", cp: -100000 }]);
+  });
 });

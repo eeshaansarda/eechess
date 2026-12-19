@@ -102,10 +102,16 @@ eechess/
 
 Open `/coach` in the web app. Enter your Lichess and/or chess.com username, import your games, and the Coach finds your mistakes with Stockfish 19 (lite, single-threaded, in a Web Worker) and drills them back to you as daily puzzles, scheduled with ts-fsrs. A position counts as learned only when you solve it again on a later day.
 
+**Findable drills (Maia-3).** After analysis, the Coach asks [Maia-3](https://github.com/CSSLab/maia3) (CSSLab's human-move model) what share of players at ratings from yours minus 300 to plus 500 would play a right move in each mistake, and finds the rating where that share passes half. The daily queue takes within-reach mistakes first (find rating at most yours + 200), then up to 2 stretch drills (up to yours + 500); anything harder is not drilled but listed under **Ideas** with its line. Maia-3 runs in a Web Worker with `onnxruntime-web`, with no server. The 45.7 MB model file is downloaded once on first use, checked against a pinned SHA-256 and kept in the browser's Cache Storage. Set your rating under *Games & data*: Maia-3 learned Lichess ratings and chess.com ratings run about 200 to 400 lower, so add that if you play there. Untick *Pick drills with Maia-3* to skip the download and use the plain order.
+
 - All data stays in your browser (IndexedDB). Use **Export all data** to back it up; browser storage can be cleared.
 - Storage goes through the `CoachStore` interface in `apps/frontend/src/coach/store.ts`, so a server-backed store can replace the IndexedDB one later without touching the UI, importers or analysis.
 - chess.com sometimes refuses browser requests (Cloudflare challenge). If so, save a month from `https://api.chess.com/pub/player/NAME/games/YYYY/MM` and use the file import.
-- New packages: `stockfish` (the engine; **GPL-3.0**), `ts-fsrs` (the review scheduler). Tests: `pnpm --filter frontend test`.
+- New packages: `stockfish` (the engine; **GPL-3.0**), `ts-fsrs` (the review scheduler), `onnxruntime-web` (runs Maia-3; MIT). Tests: `pnpm --filter frontend test`. To also check Maia-3's probabilities against saved lab values, download `maia3_simplified.onnx` from `CSSLab/maia-platform-frontend` (`public/maia3/`) and run `MAIA3_ONNX=/path/to/maia3_simplified.onnx pnpm --filter frontend test`.
+
+## 📄 Licence
+
+AGPL-3.0 (see `LICENSE`), because the Coach ships and runs Maia-3's model weights (AGPL-3.0) alongside GPL-3.0 Stockfish. The Maia-3 move vocabulary and model file come from CSSLab's GPL-3.0 maiachess.com frontend.
 
 ## 🎮 How to Play
 

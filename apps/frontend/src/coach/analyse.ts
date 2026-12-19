@@ -13,6 +13,11 @@ export interface Engine {
   evaluate(fen: string, depth: number): Promise<EngineEval>;
 }
 
+/** Optional: an engine that can also list its best few moves with scores. */
+export interface MultiPvEngine extends Engine {
+  evaluateMulti(fen: string, depth: number, lines: number): Promise<{ uci: string; cp: number }[]>;
+}
+
 export const ANALYSIS_DEPTH = 12;
 
 /** Evaluate every position once; each player move is judged from the evals either side of it. */

@@ -13,6 +13,17 @@ export function parseInfo(line: string): { cp: number; pv: string[] } | null {
   return { cp, pv: pv ? pv[1].trim().split(/\s+/) : [] };
 }
 
+/** The last `info` line per multipv index of a finished search, as first-move and score. */
+export function parseMultiPv(lines: string[]): { uci: string; cp: number }[] {
+  const byIndex = new Map<number, { uci: string; cp: number }>();
+  for (const l of lines) {
+    const idx = l.match(/ multipv (\d+) /);
+    const info = parseInfo(l);
+    if (idx && info?.pv.length) byIndex.set(Number(idx[1]), { uci: info.pv[0], cp: info.cp });
+  }
+  return [...byIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+}
+
 /**
  * Single-threaded Stockfish 19 lite in a Web Worker: needs no cross-origin
  * isolation. The engine script finds its .wasm through the URL hash.
@@ -52,6 +63,16 @@ export class WorkerEngine implements Engine {
     for (const l of lines) last = parseInfo(l) ?? last;
     const best = lines[lines.length - 1].split(" ")[1];
     return { cp: last?.cp ?? 0, bestUci: best && best !== "(none)" ? best : null, pvUci: last?.pv ?? [] };
+  }
+
+  /** Top `lines` moves with scores, for judging which answers are equally right. */
+  async evaluateMulti(fen: string, depth: number, lines: number): Promise<{ uci: string; cp: number }[]> {
+    await this.ready;
+    this.worker.postMessage(`setoption name MultiPV value ${lines}`);
+    this.worker.postMessage(`position fen ${fen}`);
+    const out = await this.send(`go depth ${depth}`, (l) => l.startsWith("bestmove"));
+    this.worker.postMessage("setoption name MultiPV value 1");
+    return parseMultiPv(out);
   }
 
   terminate() {

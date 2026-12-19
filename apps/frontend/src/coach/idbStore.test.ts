@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parseLichessNdjson } from "./importers";
 import { IdbCoachStore } from "./idbStore";
 import { newDrillState, recordAttempt } from "./scheduler";
-import { parseSnapshot } from "./store";
+import { DEFAULT_SETTINGS, parseSnapshot } from "./store";
 
 const games = parseLichessNdjson(readFileSync(new URL("./__fixtures__/lichess.ndjson", import.meta.url), "utf8"), "DrNykterstein");
 const fresh = () => new IdbCoachStore(new IDBFactory());
@@ -20,7 +20,7 @@ describe("browser store", () => {
 
   it("round-trips everything through the export file into an empty store", async () => {
     const a = fresh();
-    await a.saveSettings({ lichessUsername: "DrNykterstein", chesscomUsername: "", maxGamesPerImport: 20 });
+    await a.saveSettings({ ...DEFAULT_SETTINGS, lichessUsername: "DrNykterstein", maxGamesPerImport: 20 });
     await a.addGames(games);
     const now = new Date("2026-03-01T09:00:00");
     await a.putDrill(recordAttempt(newDrillState("lichess:L07dBpjM#4", now), true, now));
