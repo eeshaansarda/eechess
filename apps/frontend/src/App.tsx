@@ -14,8 +14,8 @@ function App() {
       </div>
       <section className="home-copy">
         <p className="eyebrow">Live chess · Personal practice</p>
-        <h1>Play a game.<br />Learn from yours.</h1>
-        <p>Find an opponent online, or turn positions from your own games into daily drills.</p>
+        <h1>Chess to play.<br />Positions to study.</h1>
+        <p>Play online or practise with positions from your games.</p>
         <div className="action-stack">
           <Link className="action-primary" to="/game">Play online</Link>
           <Link className="action-secondary" to="/coach">Open Coach</Link>
