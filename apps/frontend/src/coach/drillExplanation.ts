@@ -70,7 +70,7 @@ export function explainAttempt(fen: string, result: Comparison): string {
       ? " Stockfish sees a forced mate in another line, but not in this one."
       : result.drop === null ? "" : ` The win-chance scale drops ${result.drop.toFixed(2)} compared with the best line.`;
   const promotion = move.promotion ? ` ${move.san} promotes to a ${pieces[move.promotion]}.` : "";
-  const gap = materialGap(result);
+  const gap = result.grade === "mistake" && result.drop !== null && result.drop >= 0.2 ? materialGap(result) : null;
   const materialNote = gap ? ` In the checked continuation ${gap.continuation}, your material balance is ${gap.gap} pawn ${gap.gap === 1 ? "point" : "points"} lower than in the comparison line.` : "";
   if (!reply) return `${label}: ${move.san} ends the checked line.${promotion}${comparison} Try again.`;
   const defense = blockedDiagonal(fen, move, reply) ? ` ${reply.san} blocks the diagonal check.` : reply.san.endsWith("+") && result.attempted[2] ? ` ${reply.san} gives check; ${result.attempted[2].san} answers it in the checked line.` : "";

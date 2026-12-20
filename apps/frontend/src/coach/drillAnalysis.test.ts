@@ -63,6 +63,7 @@ it("distinguishes a quieter less-precise move from a clear mistake", async () =>
   const result = await assessMove(fen, "d8c8", realEngine);
   expect(result?.grade).toBe("imprecise");
   expect(explainAttempt(fen, result!)).toContain("Less precise: after Qc8, the checked reply is");
+  expect(explainAttempt(fen, result!)).not.toContain("material balance is");
 }, 30000);
 
 it("does not describe a temporary material gap before the next capture in the approved middlegame", async () => {
