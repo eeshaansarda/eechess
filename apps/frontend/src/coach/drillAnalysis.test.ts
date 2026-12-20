@@ -2,8 +2,9 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { expect, it } from "vitest";
+import { Chess } from "chess.js";
 import { assessMove } from "./drillAnalysis";
-import { explainAttempt } from "./drillExplanation";
+import { explainAttempt, teachMove } from "./drillExplanation";
 import { WorkerEngine } from "./engine";
 
 function realEngine(): WorkerEngine {
@@ -33,7 +34,43 @@ it("accepts the approved sound alternative for Black", async () => {
   const result = await assessMove(fen, "d8a5", realEngine);
   expect(result?.grade).toBe("sound");
   expect(result?.attempted[0].san).toBe("Qa5+");
+  const lesson = teachMove(fen, result!.attempted);
+  expect(lesson.point).toContain("Qa5+ gives check");
+  expect(lesson.cue).toBe("When giving check, check the opponent's reply before moving.");
+  expect(lesson.question).toBe("What reply does the checked line give after Qa5+?");
+  expect(lesson.answer).toBe(result!.attempted[1].san);
 }, 30000);
+
+it("assesses the selected underpromotion, not an automatic queen, in a legal continuation of the endgame", async () => {
+  const chess = new Chess("8/5k2/p3p2p/1p1pK2P/1P1P2P1/P7/8/8 w - - 1 41");
+  for (const san of ["g5", "hxg5", "Kd6", "g4", "Kc5", "g3", "Kb6", "g2", "Ka5"]) chess.move(san);
+  const result = await assessMove(chess.fen(), "g2g1n", realEngine);
+  expect(result?.attempted[0].promotion).toBe("n");
+  expect(result?.attempted[0].san).toBe("g1=N");
+}, 30000);
+
+it("accepts a checkmating move and teaches the resulting position", async () => {
+  const chess = new Chess();
+  for (const san of ["f3", "e5", "g4"]) chess.move(san);
+  const result = await assessMove(chess.fen(), "d8h4", realEngine);
+  expect(result?.grade).toBe("sound");
+  expect(result?.attempted[0].san).toBe("Qh4#");
+  expect(teachMove(chess.fen(), result!.attempted).answer).toBe("checkmate");
+}, 30000);
+
+it("preserves a losing mate score for the actual attempted move", async () => {
+  const fen = "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3";
+  const result = await assessMove(fen, "g8f6", realEngine);
+  expect(result?.grade).toBe("mistake");
+  expect(result?.attemptMate).toBe(-1);
+  expect(explainAttempt(fen, result!)).toContain("Qxf7#");
+  expect(explainAttempt(fen, result!)).toContain("Stockfish sees mate against you in 1 move");
+}, 30000);
+
+it("leaves a legal attempt ungraded if Stockfish cannot start", async () => {
+  const fen = "8/5k2/p3p2p/1p1pK2P/1P1P2P1/P7/8/8 w - - 1 41";
+  expect(await assessMove(fen, "e5d6", () => { throw new Error("unavailable"); })).toBeNull();
+});
 
 it("leaves an illegal exact move ungraded without starting the engine", async () => {
   const fen = "8/5k2/p3p2p/1p1pK2P/1P1P2P1/P7/8/8 w - - 1 41";

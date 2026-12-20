@@ -10,6 +10,8 @@ export interface Comparison {
   best: Move[];
   drop: number | null;
   mate: boolean;
+  attemptMate: number | null;
+  bestMate: number | null;
 }
 
 const DEPTHS = [12, 16];
@@ -80,7 +82,7 @@ export async function assessMove(fen: string, uci: string, createEngine = () => 
             prior = assessment.grade;
             continue;
           }
-          return { grade: assessment.grade, attempted: attemptedLine, best: bestLine, drop: assessment.drop, mate: assessment.mate };
+          return { grade: assessment.grade, attempted: attemptedLine, best: bestLine, drop: assessment.drop, mate: assessment.mate, attemptMate: attempt.score.kind === "mate" ? attempt.score.value : null, bestMate: best.score.kind === "mate" ? best.score.value : null };
         }
         return null;
       })(),
