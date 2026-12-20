@@ -32,9 +32,10 @@ export class WorkerEngine implements Engine {
   private worker: Worker;
   private ready: Promise<void>;
   private listener: ((line: string) => void) | null = null;
+  private pending: Promise<void> = Promise.resolve();
 
-  constructor() {
-    this.worker = new Worker(`${engineJs}#${encodeURIComponent(engineWasm)}`);
+  constructor(worker?: Worker) {
+    this.worker = worker ?? new Worker(`${engineJs}#${encodeURIComponent(engineWasm)}`);
     this.worker.onmessage = (e) => this.listener?.(String(e.data));
     this.ready = this.send("uci", (l) => l === "uciok")
       .then(() => this.send("isready", (l) => l === "readyok"))
@@ -55,24 +56,35 @@ export class WorkerEngine implements Engine {
     });
   }
 
-  async evaluate(fen: string, depth: number): Promise<EngineEval> {
-    await this.ready;
-    this.worker.postMessage(`position fen ${fen}`);
-    const lines = await this.send(`go depth ${depth}`, (l) => l.startsWith("bestmove"));
-    let last: { cp: number; pv: string[] } | null = null;
-    for (const l of lines) last = parseInfo(l) ?? last;
-    const best = lines[lines.length - 1].split(" ")[1];
-    return { cp: last?.cp ?? 0, bestUci: best && best !== "(none)" ? best : null, pvUci: last?.pv ?? [] };
+  private enqueue<T>(search: () => Promise<T>): Promise<T> {
+    const result = this.pending.then(async () => {
+      await this.ready;
+      return search();
+    });
+    this.pending = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  evaluate(fen: string, depth: number): Promise<EngineEval & { fen: string }> {
+    return this.enqueue(async () => {
+      this.worker.postMessage(`position fen ${fen}`);
+      const lines = await this.send(`go depth ${depth}`, (l) => l.startsWith("bestmove"));
+      let last: { cp: number; pv: string[] } | null = null;
+      for (const l of lines) last = parseInfo(l) ?? last;
+      const best = lines[lines.length - 1].split(" ")[1];
+      return { fen, cp: last?.cp ?? 0, bestUci: best && best !== "(none)" ? best : null, pvUci: last?.pv ?? [] };
+    });
   }
 
   /** Top `lines` moves with scores, for judging which answers are equally right. */
-  async evaluateMulti(fen: string, depth: number, lines: number): Promise<{ uci: string; cp: number }[]> {
-    await this.ready;
-    this.worker.postMessage(`setoption name MultiPV value ${lines}`);
-    this.worker.postMessage(`position fen ${fen}`);
-    const out = await this.send(`go depth ${depth}`, (l) => l.startsWith("bestmove"));
-    this.worker.postMessage("setoption name MultiPV value 1");
-    return parseMultiPv(out);
+  evaluateMulti(fen: string, depth: number, lines: number): Promise<{ fen: string; uci: string; cp: number }[]> {
+    return this.enqueue(async () => {
+      this.worker.postMessage(`setoption name MultiPV value ${lines}`);
+      this.worker.postMessage(`position fen ${fen}`);
+      const out = await this.send(`go depth ${depth}`, (l) => l.startsWith("bestmove"));
+      this.worker.postMessage("setoption name MultiPV value 1");
+      return parseMultiPv(out).map((line) => ({ ...line, fen }));
+    });
   }
 
   terminate() {
