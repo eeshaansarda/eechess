@@ -59,7 +59,7 @@ export function useGameSocket() {
 
     const handleServerMessage = (message: ServerMessage) => {
         switch (message.type) {
-            case MSG.INIT_GAME:
+            case MSG.INIT_GAME: {
                 const newGame = message.payload.fen ? new Chess(message.payload.fen) : new Chess();
                 setGame(newGame);
                 setPlayerColor(message.payload.color === "white" ? "w" : "b");
@@ -69,6 +69,7 @@ export function useGameSocket() {
                 localStorage.setItem('gameId', message.payload.gameId);
                 localStorage.setItem('isSeeking', 'false');
                 break;
+            }
             case MSG.GAME_STATE:
                 setGame(new Chess(message.payload.fen));
                 setPlayerColor(null);
@@ -76,7 +77,7 @@ export function useGameSocket() {
                 setIsSeeking(false);
                 setGameId(message.payload.gameId);
                 break;
-            case MSG.MOVE:
+            case MSG.MOVE: {
                 const move = message.payload;
                 const gameCopy = new Chess(game.fen());
                 if (gameCopy.move(move)) {
@@ -85,6 +86,7 @@ export function useGameSocket() {
                     console.warn("Invalid move received from server", move);
                 }
                 break;
+            }
             case MSG.GAME_OVER:
                 handleGameOver(message.payload.winner);
                 break;
