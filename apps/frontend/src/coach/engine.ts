@@ -52,6 +52,7 @@ export class WorkerEngine implements Engine {
     this.ready = this.send("uci", (l) => l === "uciok")
       .then(() => this.send("isready", (l) => l === "readyok"))
       .then(() => undefined);
+    void this.ready.catch(() => undefined);
   }
 
   private send(cmd: string, until: (line: string) => boolean): Promise<string[]> {

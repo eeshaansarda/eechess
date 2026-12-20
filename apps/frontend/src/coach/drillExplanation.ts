@@ -21,6 +21,38 @@ function passedPawn(fen: string, reply: Move): boolean {
   });
 }
 
+const value: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+function material(fen: string, color: "w" | "b"): number {
+  return new Chess(fen).board().flat().reduce((sum, piece) => piece ? sum + (piece.color === color ? 1 : -1) * value[piece.type] : sum, 0);
+}
+
+function materialGap(result: Comparison): { gap: number; continuation: string } | null {
+  const length = Math.min(result.attempted.length, result.best.length, 5);
+  if (length < 5) return null;
+  const color = result.attempted[0].color;
+  const gap = material(result.best[length - 1].after, color) - material(result.attempted[length - 1].after, color);
+  return gap > 0 ? { gap, continuation: result.attempted.slice(1, length).map((move) => move.san).join(" ") } : null;
+}
+
+function blockedDiagonal(fen: string, move: Move, reply: Move): boolean {
+  if (!move.san.endsWith("+") || !["q", "b"].includes(move.piece) || reply.piece !== "p") return false;
+  const after = new Chess(fen);
+  after.move(move.san);
+  const king = after.board().flat().find((piece) => piece?.type === "k" && piece.color !== move.color);
+  if (!king) return false;
+  const dx = king.square.charCodeAt(0) - move.to.charCodeAt(0);
+  const dy = Number(king.square[1]) - Number(move.to[1]);
+  const rx = reply.to.charCodeAt(0) - move.to.charCodeAt(0);
+  const ry = Number(reply.to[1]) - Number(move.to[1]);
+  if (Math.abs(dx) !== Math.abs(dy) || Math.abs(rx) !== Math.abs(ry) || Math.sign(rx) !== Math.sign(dx) || Math.sign(ry) !== Math.sign(dy) || Math.abs(rx) >= Math.abs(dx)) return false;
+  for (let step = 1; step < Math.abs(dx); step++) {
+    const square = `${String.fromCharCode(move.to.charCodeAt(0) + Math.sign(dx) * step)}${Number(move.to[1]) + Math.sign(dy) * step}` as Square;
+    if (after.get(square)) return false;
+  }
+  return true;
+}
+
 function replyFact(fen: string, attempt: Move, reply: Move): string {
   const after = new Chess(fen);
   after.move(attempt.san);
@@ -37,8 +69,12 @@ export function explainAttempt(fen: string, result: Comparison): string {
     : result.bestMate !== null && result.bestMate > 0 && result.attemptMate === null
       ? " Stockfish sees a forced mate in another line, but not in this one."
       : result.drop === null ? "" : ` The win-chance scale drops ${result.drop.toFixed(2)} compared with the best line.`;
-  if (!reply) return `${label}: ${move.san} ends the checked line.${comparison} Try again.`;
-  return `${label}: after ${move.san}, the checked reply is ${replyFact(fen, move, reply)}.${comparison} Try again.`;
+  const promotion = move.promotion ? ` ${move.san} promotes to a ${pieces[move.promotion]}.` : "";
+  const gap = materialGap(result);
+  const materialNote = gap ? ` In the checked continuation ${gap.continuation}, your material balance is ${gap.gap} pawn ${gap.gap === 1 ? "point" : "points"} lower than in the comparison line.` : "";
+  if (!reply) return `${label}: ${move.san} ends the checked line.${promotion}${comparison} Try again.`;
+  const defense = blockedDiagonal(fen, move, reply) ? ` ${reply.san} blocks the diagonal check.` : reply.san.endsWith("+") && result.attempted[2] ? ` ${reply.san} gives check; ${result.attempted[2].san} answers it in the checked line.` : "";
+  return `${label}: after ${move.san}, the checked reply is ${replyFact(fen, move, reply)}.${promotion}${defense}${materialNote}${comparison} Try again.`;
 }
 
 export interface Lesson { point: string; cue: string; question: string; answer: string }
@@ -68,16 +104,25 @@ export function teachMove(fen: string, line: Move[], saved: Move[] | null = null
     const ending = chess.isCheckmate() ? "checkmate" : chess.isStalemate() ? "stalemate" : "the end of this checked line";
     return { point: `${move.san}${capture}. The position reaches ${ending}.`, cue: `When considering ${move.san}, check whether the resulting position ends the game before moving.`, question: `What is the position after ${move.san}?`, answer: ending };
   }
-  const cue = reply.captured && capturedSquare(reply) === move.to
-    ? `When moving your ${pieces[move.piece]}, check whether the opponent can capture it before moving.`
-    : reply.san.endsWith("+") || reply.san.endsWith("#")
-      ? `When moving your ${pieces[move.piece]}, check whether the opponent can give check before moving.`
-      : `When ${move.san.endsWith("+") ? "giving check" : `moving your ${pieces[move.piece]}`}, check the opponent's reply before moving.`;
+  if (blockedDiagonal(fen, move, reply)) {
+    return {
+      point: `${move.san} gives diagonal check; ${reply.san} blocks it on ${reply.to}, and Stockfish rates the move sound.`,
+      cue: `When giving a diagonal check, check whether a pawn can block it on ${reply.to} before moving.`,
+      question: `Which square blocks the check after ${move.san}?`,
+      answer: reply.to,
+    };
+  }
+  const next = line[2];
+  const recapture = reply.captured && capturedSquare(reply) === move.to;
+  const continuation = next ? `, then ${next.san}` : "";
+  const cue = recapture && next
+    ? `When ${reply.san} can recapture on ${move.to}, calculate ${next.san} before deciding whether the exchange helps.`
+    : `When considering the ${pieces[move.piece]} on ${move.from}, calculate ${reply.san}${continuation} before moving.`;
   return {
-    point: `${move.san}${capture}; one checked continuation is ${replyFact(fen, move, reply)}.`,
+    point: `${move.san}${capture}; Stockfish rates this move as sound. In its checked line, ${replyFact(fen, move, reply)}${continuation}.`,
     cue,
-    question: `What reply does the checked line give after ${move.san}?`,
-    answer: reply.san,
+    question: next ? `After ${move.san} ${reply.san}, what move follows in the checked line?` : `What reply follows ${move.san} in the checked line?`,
+    answer: next?.san ?? reply.san,
   };
 }
 

@@ -52,10 +52,10 @@ it("accepts the approved sound alternative for Black", async () => {
   expect(result?.grade).toBe("sound");
   expect(result?.attempted[0].san).toBe("Qa5+");
   const lesson = teachMove(fen, result!.attempted);
-  expect(lesson.point).toContain("Qa5+ gives check");
-  expect(lesson.cue).toBe("When giving check, check the opponent's reply before moving.");
-  expect(lesson.question).toBe("What reply does the checked line give after Qa5+?");
-  expect(lesson.answer).toBe(result!.attempted[1].san);
+  expect(lesson.point).toBe("Qa5+ gives diagonal check; c3 blocks it on c3, and Stockfish rates the move sound.");
+  expect(lesson.cue).toBe("When giving a diagonal check, check whether a pawn can block it on c3 before moving.");
+  expect(lesson.question).toBe("Which square blocks the check after Qa5+?");
+  expect(lesson.answer).toBe("c3");
 }, 30000);
 
 it("distinguishes a quieter less-precise move from a clear mistake", async () => {
@@ -71,6 +71,9 @@ it("assesses the selected underpromotion, not an automatic queen, in a legal con
   const result = await assessMove(chess.fen(), "g2g1n", realEngine);
   expect(result?.attempted[0].promotion).toBe("n");
   expect(result?.attempted[0].san).toBe("g1=N");
+  expect(explainAttempt(chess.fen(), result!)).toContain("g1=N promotes to a knight.");
+  expect(explainAttempt(chess.fen(), result!)).toContain("pawn points lower than in the comparison line");
+  expect(explainAttempt(chess.fen(), result!)).not.toContain("g1=Q");
 }, 30000);
 
 it("accepts a checkmating move and teaches the resulting position", async () => {

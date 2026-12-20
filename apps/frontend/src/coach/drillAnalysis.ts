@@ -70,8 +70,6 @@ export async function assessMove(fen: string, uci: string, createEngine = () => 
     const result = await Promise.race([
       (async () => {
         let prior: Grade | null = null;
-        let confirmSameMove = false;
-        let mateConflict = false;
         for (const depth of DEPTHS) {
           const best = await active.search(fen, depth);
           const attempt = await active.search(fen, depth, uci);
@@ -84,14 +82,9 @@ export async function assessMove(fen: string, uci: string, createEngine = () => 
           if (attemptedLine.length < 2 && !afterMove.isGameOver()) continue;
           if (best.pv[0] === uci) {
             // Both searches chose the same move; score drift cannot rank it below itself.
-            const bothCp = best.score.kind === "cp" && attempt.score.kind === "cp";
-            const sameMate = best.score.kind === "mate" && attempt.score.kind === "mate" && Math.sign(best.score.value) === Math.sign(attempt.score.value) && best.score.value !== 0 && attempt.score.value !== 0;
-            if (!bothCp && !sameMate) { confirmSameMove = true; mateConflict = true; continue; }
-            if (bothCp && mateConflict) continue;
-            if (bothCp && Math.abs(winChance(best.score.value) - winChance(attempt.score.value)) > 0.01 && !confirmSameMove) { confirmSameMove = true; continue; }
-            return { grade: "sound" as const, attempted: attemptedLine, best: bestLine, drop: bothCp ? 0 : null, mate: sameMate, attemptMate: attempt.score.kind === "mate" ? attempt.score.value : null, bestMate: best.score.kind === "mate" ? best.score.value : null };
+            const mate = best.score.kind === "mate" || attempt.score.kind === "mate";
+            return { grade: "sound" as const, attempted: attemptedLine, best: bestLine, drop: mate ? null : 0, mate, attemptMate: attempt.score.kind === "mate" ? attempt.score.value : null, bestMate: best.score.kind === "mate" ? best.score.value : null };
           }
-          if (confirmSameMove) continue;
           const assessment = compare(best, attempt);
           if (!assessment) continue;
           if (assessment.close || (prior !== null && prior !== assessment.grade)) {

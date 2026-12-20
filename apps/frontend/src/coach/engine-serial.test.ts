@@ -35,3 +35,18 @@ it("serializes concurrent Stockfish searches and tags each answer with its own p
     engine.terminate();
   }
 }, 30000);
+
+it("allows Stockfish startup to be cancelled before any search", async () => {
+  const path = createRequire(import.meta.url)("stockfish").findEngine("lite-single");
+  const child = spawn(process.execPath, [path], { stdio: "pipe" });
+  const worker = {
+    onmessage: null as ((event: MessageEvent) => void) | null,
+    postMessage(message: string) { child.stdin.write(`${message}\n`); },
+    terminate() { child.kill(); },
+  };
+  createInterface({ input: child.stdout }).on("line", (line) => worker.onmessage?.({ data: line } as MessageEvent));
+  const engine = new WorkerEngine(worker as unknown as Worker);
+  engine.terminate();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await expect(engine.evaluate(new Chess().fen(), 8)).rejects.toThrow("Stockfish is unavailable");
+}, 30000);
