@@ -65,6 +65,14 @@ it("distinguishes a quieter less-precise move from a clear mistake", async () =>
   expect(explainAttempt(fen, result!)).toContain("Less precise: after Qc8, the checked reply is");
 }, 30000);
 
+it("does not describe a temporary material gap before the next capture in the approved middlegame", async () => {
+  const fen = "r2qk2r/pp1n1ppp/2pbpn2/3pN3/3P1B2/3QPN2/PPP2PPP/R3K2R b KQkq - 5 9";
+  const result = await assessMove(fen, "h8g8", realEngine);
+  expect(result?.grade).toBe("mistake");
+  expect(result?.attempted.slice(0, 6).map((move) => move.san)).toEqual(["Rg8", "Nxc6", "Qc7", "Nce5", "Rc8", "Nxd7"]);
+  expect(explainAttempt(fen, result!)).not.toContain("material balance is");
+}, 30000);
+
 it("assesses the selected underpromotion, not an automatic queen, in a legal continuation of the endgame", async () => {
   const chess = new Chess("8/5k2/p3p2p/1p1pK2P/1P1P2P1/P7/8/8 w - - 1 41");
   for (const san of ["g5", "hxg5", "Kd6", "g4", "Kc5", "g3", "Kb6", "g2", "Ka5"]) chess.move(san);

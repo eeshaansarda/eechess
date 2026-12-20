@@ -29,7 +29,7 @@ function material(fen: string, color: "w" | "b"): number {
 
 function materialGap(result: Comparison): { gap: number; continuation: string } | null {
   const length = Math.min(result.attempted.length, result.best.length, 5);
-  if (length < 5) return null;
+  if (length < 5 || !result.attempted[5] || !result.best[5] || result.attempted[5].captured || result.best[5].captured) return null;
   const color = result.attempted[0].color;
   const gap = material(result.best[length - 1].after, color) - material(result.attempted[length - 1].after, color);
   return gap > 0 ? { gap, continuation: result.attempted.slice(1, length).map((move) => move.san).join(" ") } : null;
