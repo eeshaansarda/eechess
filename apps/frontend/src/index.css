@@ -168,3 +168,18 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .home-copy { grid-row: 1; }
   .home-board { max-width: 300px; margin: auto; }
 }
+.game-layout { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.game-panel { min-width: 0; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); padding: 18px; }
+.game-panel-content { display: grid; gap: 12px; }
+.game-panel-content h1 { font: 400 clamp(30px, 4vw, 41px)/1.05 Georgia, serif; letter-spacing: -.034em; margin: 0; }
+.game-panel-content h2 { font-size: 15px; font-weight: 690; margin: 0; }
+.game-panel-content p { margin: 0; }
+.game-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--edge); border-radius: 6px; }
+.game-card label { font-size: 12px; color: var(--text-muted); }
+.game-card input { min-height: 44px; min-width: 0; padding: 7px 9px; border: 1px solid var(--edge); border-radius: 5px; background: var(--field); color: var(--text); }
+.game-card button:disabled { opacity: .55; cursor: not-allowed; }
+.game-id { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .game-layout { grid-template-columns: 1fr; gap: 14px; }
+  .game-setup .game-panel { grid-row: 1; }
+}

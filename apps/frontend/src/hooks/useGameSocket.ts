@@ -1,11 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSocket } from "./useSocket";
 import { useGameStore } from "@/lib/store";
 import { Chess } from "chess.js";
 import { MSG, type ServerMessage, type JoinGameClientMessage, type MakeMoveClientMessage, type ResignClientMessage, type ReconnectClientMessage, type MovePayload } from "@eechess/shared";
 
 export function useGameSocket() {
-    const socket = useSocket();
+    const { socket, status: connectionStatus, reconnect } = useSocket();
+    const [spectatorError, setSpectatorError] = useState("");
+    const [spectating, setSpectating] = useState(false);
+    const [leavingQueue, setLeavingQueue] = useState(false);
     const {
         game,
         setGame,
@@ -17,6 +20,8 @@ export function useGameSocket() {
         setGameId,
         playerColor,
     } = useGameStore();
+
+    const handler = useRef<(message: ServerMessage) => void>(() => {});
 
     useEffect(() => {
         if (!socket) return;
@@ -38,7 +43,7 @@ export function useGameSocket() {
         socket.onmessage = (event) => {
             try {
                 const message: ServerMessage = JSON.parse(event.data);
-                handleServerMessage(message);
+                handler.current(message);
             } catch (error) {
                 console.error("Error parsing message from server:", event.data, error);
             }
@@ -55,11 +60,12 @@ export function useGameSocket() {
         return () => {
             window.removeEventListener('storage', handleStorageChange);
         }
-    }, [socket, game, setGame, setPlayerColor, setStarted, setIsSeeking, setGameOver, setGameResult, playerColor, setGameId]);
+    }, [socket, setIsSeeking]);
 
-    const handleServerMessage = (message: ServerMessage) => {
+    handler.current = (message: ServerMessage) => {
         switch (message.type) {
             case MSG.INIT_GAME: {
+                setLeavingQueue(false);
                 const newGame = message.payload.fen ? new Chess(message.payload.fen) : new Chess();
                 setGame(newGame);
                 setPlayerColor(message.payload.color === "white" ? "w" : "b");
@@ -71,6 +77,8 @@ export function useGameSocket() {
                 break;
             }
             case MSG.GAME_STATE:
+                setSpectating(false);
+                setSpectatorError("");
                 setGame(new Chess(message.payload.fen));
                 setPlayerColor(null);
                 setStarted(true);
@@ -89,6 +97,15 @@ export function useGameSocket() {
             }
             case MSG.GAME_OVER:
                 handleGameOver(message.payload.winner);
+                break;
+            case MSG.QUEUE_LEFT:
+                setLeavingQueue(false);
+                setIsSeeking(false);
+                localStorage.removeItem('isSeeking');
+                break;
+            case MSG.ERROR:
+                setSpectating(false);
+                setSpectatorError(message.payload.message);
                 break;
             default:
                 console.warn("No such message", message);
@@ -116,7 +133,6 @@ export function useGameSocket() {
         }
 
         setStarted(false);
-        setPlayerColor(null);
     };
 
     const sendMove = (from: string, to: string, piece: string) => {
@@ -151,6 +167,7 @@ export function useGameSocket() {
             return;
         }
 
+        setLeavingQueue(false);
         setIsSeeking(true);
         localStorage.setItem('isSeeking', 'true');
         const message: JoinGameClientMessage = { type: MSG.JOIN_GAME };
@@ -158,8 +175,10 @@ export function useGameSocket() {
     };
 
     const spectateGame = (gameId: string) => {
-        if (!socket || !gameId) return;
-        const message: JoinGameClientMessage = { type: MSG.JOIN_GAME, payload: { gameId } };
+        if (!socket || !gameId.trim()) return;
+        setSpectatorError("");
+        setSpectating(true);
+        const message: JoinGameClientMessage = { type: MSG.JOIN_GAME, payload: { gameId: gameId.trim() } };
         socket.send(JSON.stringify(message));
     };
 
@@ -171,6 +190,16 @@ export function useGameSocket() {
 
     return {
         socket,
+        connectionStatus,
+        reconnect,
+        spectating,
+        spectatorError,
+        leavingQueue,
+        leaveQueue: () => {
+            if (!socket || leavingQueue) return;
+            setLeavingQueue(true);
+            socket.send(JSON.stringify({ type: MSG.LEAVE_QUEUE }));
+        },
         sendMove,
         startGame,
         spectateGame,

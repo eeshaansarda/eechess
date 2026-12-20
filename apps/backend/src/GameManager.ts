@@ -25,7 +25,8 @@ const messageSchema = z.discriminatedUnion("type", [
     }),
     z.object({
         type: z.literal(MSG.RECONNECT)
-    })
+    }),
+    z.object({ type: z.literal(MSG.LEAVE_QUEUE) })
 ]);
 
 export class GameManager {
@@ -113,6 +114,11 @@ export class GameManager {
                         this.handleReconnect(user);
                         break;
                     }
+                    case MSG.LEAVE_QUEUE: {
+                        if (this.pendingUser === user) this.pendingUser = null;
+                        user.send(JSON.stringify({ type: MSG.QUEUE_LEFT }));
+                        break;
+                    }
                 }
             } catch(e) {
                 console.error(e);
@@ -140,7 +146,7 @@ export class GameManager {
                 game.addSpectator(user);
                 console.log(`Spectator added to game ${gameId}`);
             } else {
-                console.error(`Game not found: ${gameId}`);
+                user.send(JSON.stringify({ type: MSG.ERROR, payload: { message: "Game not found. Check the ID and try again." } }));
             }
             return;
         }

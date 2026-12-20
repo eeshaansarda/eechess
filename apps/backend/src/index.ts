@@ -5,7 +5,7 @@ import { GameManager } from './GameManager.js';
 import { User } from './User.js';
 
 const app = express();
-const PORT = 8080;
+const PORT = Number(process.env.PORT || 8080);
 const server = http.createServer(app);
 
 app.get('/', (req: Request, res: Response) => {
