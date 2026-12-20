@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Chess, type Square } from 'chess.js';
+import { Chess } from 'chess.js';
 
 interface GameState {
   game: Chess;
