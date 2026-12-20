@@ -28,27 +28,42 @@ export function parseMultiPv(lines: string[]): { uci: string; cp: number }[] {
  * Single-threaded Stockfish 19 lite in a Web Worker: needs no cross-origin
  * isolation. The engine script finds its .wasm through the URL hash.
  */
+export interface SearchScore {
+  fen: string;
+  depth: number;
+  move: string | null;
+  score: { kind: "cp" | "mate"; value: number };
+  pv: string[];
+  bound: boolean;
+}
+
 export class WorkerEngine implements Engine {
   private worker: Worker;
   private ready: Promise<void>;
   private listener: ((line: string) => void) | null = null;
+  private rejectCurrent: ((error: Error) => void) | null = null;
+  private closed = false;
   private pending: Promise<void> = Promise.resolve();
 
   constructor(worker?: Worker) {
     this.worker = worker ?? new Worker(`${engineJs}#${encodeURIComponent(engineWasm)}`);
     this.worker.onmessage = (e) => this.listener?.(String(e.data));
+    this.worker.onerror = () => this.terminate();
     this.ready = this.send("uci", (l) => l === "uciok")
       .then(() => this.send("isready", (l) => l === "readyok"))
       .then(() => undefined);
   }
 
   private send(cmd: string, until: (line: string) => boolean): Promise<string[]> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      if (this.closed) return reject(new Error("Stockfish is unavailable"));
       const lines: string[] = [];
+      this.rejectCurrent = reject;
       this.listener = (line) => {
         lines.push(line);
         if (until(line)) {
           this.listener = null;
+          this.rejectCurrent = null;
           resolve(lines);
         }
       };
@@ -59,6 +74,7 @@ export class WorkerEngine implements Engine {
   private enqueue<T>(search: () => Promise<T>): Promise<T> {
     const result = this.pending.then(async () => {
       await this.ready;
+      if (this.closed) throw new Error("Stockfish is unavailable");
       return search();
     });
     this.pending = result.then(() => undefined, () => undefined);
@@ -87,7 +103,29 @@ export class WorkerEngine implements Engine {
     });
   }
 
+  search(fen: string, depth: number, move: string | null = null): Promise<SearchScore | null> {
+    return this.enqueue(async () => {
+      this.worker.postMessage(`position fen ${fen}`);
+      const lines = await this.send(`go depth ${depth}${move ? ` searchmoves ${move}` : ""}`, (line) => line.startsWith("bestmove"));
+      const best = lines[lines.length - 1]?.split(" ")[1];
+      let result: SearchScore | null = null;
+      for (const line of lines) {
+        const match = line.match(/\bdepth (\d+)\b.*\bscore (cp|mate) (-?\d+)\b(.*)\bpv (.+)$/);
+        if (!match || Number(match[1]) !== depth) continue;
+        const pv = match[5].trim().split(/\s+/);
+        if (pv[0] !== best || (move && pv[0] !== move)) continue;
+        result = { fen, depth, move, score: { kind: match[2] as "cp" | "mate", value: Number(match[3]) }, pv, bound: /\b(?:lowerbound|upperbound)\b/.test(match[4]) };
+      }
+      return result;
+    });
+  }
+
   terminate() {
+    if (this.closed) return;
+    this.closed = true;
+    this.listener = null;
+    this.rejectCurrent?.(new Error("Stockfish is unavailable"));
+    this.rejectCurrent = null;
     this.worker.terminate();
   }
 }
