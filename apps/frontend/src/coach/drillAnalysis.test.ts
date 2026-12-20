@@ -27,6 +27,17 @@ it("explains a new attempt using its own legal continuation in the approved endg
   expect(result?.attempted.slice(0, 2).map((move) => move.san)).toEqual(["g5", "hxg5"]);
   expect(explainAttempt(fen, result!)).toContain("hxg5, capturing the pawn on g5 and leaving a passed pawn on g5");
   expect(explainAttempt(fen, result!)).not.toContain("Kf4");
+  let starts = 0;
+  const cached = await assessMove(fen, "g4g5", () => { starts++; return realEngine(); });
+  expect(cached?.grade).toBe("mistake");
+  expect(starts).toBe(0);
+}, 30000);
+
+it("accepts the approved endgame solution after a missed pawn push", async () => {
+  const fen = "8/5k2/p3p2p/1p1pK2P/1P1P2P1/P7/8/8 w - - 1 41";
+  const result = await assessMove(fen, "e5f4", realEngine);
+  expect(result?.grade).toBe("sound");
+  expect(result?.attempted[0].san).toBe("Kf4");
 }, 30000);
 
 it("accepts the approved sound alternative for Black", async () => {
@@ -39,6 +50,13 @@ it("accepts the approved sound alternative for Black", async () => {
   expect(lesson.cue).toBe("When giving check, check the opponent's reply before moving.");
   expect(lesson.question).toBe("What reply does the checked line give after Qa5+?");
   expect(lesson.answer).toBe(result!.attempted[1].san);
+}, 30000);
+
+it("distinguishes a quieter less-precise move from a clear mistake", async () => {
+  const fen = "r2qk2r/pp1n1ppp/2pbpn2/3pN3/3P1B2/3QPN2/PPP2PPP/R3K2R b KQkq - 5 9";
+  const result = await assessMove(fen, "d8c8", realEngine);
+  expect(result?.grade).toBe("imprecise");
+  expect(explainAttempt(fen, result!)).toContain("Less precise: after Qc8, the checked reply is");
 }, 30000);
 
 it("assesses the selected underpromotion, not an automatic queen, in a legal continuation of the endgame", async () => {
@@ -66,6 +84,14 @@ it("preserves a losing mate score for the actual attempted move", async () => {
   expect(explainAttempt(fen, result!)).toContain("Qxf7#");
   expect(explainAttempt(fen, result!)).toContain("Stockfish sees mate against you in 1 move");
 }, 30000);
+
+it("names the captured pawn's actual square for an en passant lesson", () => {
+  const chess = new Chess();
+  for (const san of ["e4", "a6", "e5", "d5"]) chess.move(san);
+  const fen = chess.fen();
+  const move = chess.move("exd6");
+  expect(teachMove(fen, [move]).point).toContain("captures the pawn on d5");
+});
 
 it("leaves a legal attempt ungraded if Stockfish cannot start", async () => {
   const fen = "8/5k2/p3p2p/1p1pK2P/1P1P2P1/P7/8/8 w - - 1 41";

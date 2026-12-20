@@ -3,6 +3,10 @@ import type { Comparison } from "./drillAnalysis";
 
 const pieces: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 
+function capturedSquare(move: Move): string {
+  return move.isEnPassant() ? `${move.to[0]}${Number(move.to[1]) + (move.color === "w" ? -1 : 1)}` : move.to;
+}
+
 function passedPawn(fen: string, reply: Move): boolean {
   if (reply.piece !== "p" || reply.promotion) return false;
   const board = new Chess(fen);
@@ -20,8 +24,8 @@ function passedPawn(fen: string, reply: Move): boolean {
 function replyFact(fen: string, attempt: Move, reply: Move): string {
   const after = new Chess(fen);
   after.move(attempt.san);
-  const capture = reply.captured ? `, capturing the ${pieces[reply.captured]} on ${reply.to}` : "";
-  const passed = passedPawn(after.fen(), reply) ? ` and leaving a passed pawn on ${reply.to}` : "";
+  const capture = reply.captured ? `, capturing the ${pieces[reply.captured]} on ${capturedSquare(reply)}` : "";
+  const passed = passedPawn(after.fen(), reply) ? `${capture ? " and" : ","} leaving a passed pawn on ${reply.to}` : "";
   return `${reply.san}${capture}${passed}`;
 }
 
@@ -41,18 +45,21 @@ export interface Lesson { point: string; cue: string; question: string; answer: 
 
 export function teachMove(fen: string, line: Move[]): Lesson {
   const [move, reply] = line;
-  const before = new Chess(fen);
   const chess = new Chess(fen);
   chess.move(move.san);
-  const target = chess.board().flat().find((piece) => piece && piece.color !== move.color && piece.type !== "k" && !before.isAttacked(piece.square, move.color) && chess.isAttacked(piece.square, move.color));
-  const capture = move.captured ? ` captures the ${pieces[move.captured]} on ${move.to}` : move.san.endsWith("#") ? " gives checkmate" : move.san.endsWith("+") ? " gives check" : target ? ` creates an attack on the ${pieces[target.type]} on ${target.square}` : ` moves the ${pieces[move.piece]} to ${move.to}`;
+  const capture = move.captured ? ` captures the ${pieces[move.captured]} on ${capturedSquare(move)}` : move.san.endsWith("#") ? " gives checkmate" : move.san.endsWith("+") ? " gives check" : ` moves the ${pieces[move.piece]} to ${move.to}`;
   if (!reply) {
     const ending = chess.isCheckmate() ? "checkmate" : chess.isStalemate() ? "stalemate" : "the end of this checked line";
     return { point: `${move.san}${capture}. The position reaches ${ending}.`, cue: `When considering ${move.san}, check whether the resulting position ends the game before moving.`, question: `What is the position after ${move.san}?`, answer: ending };
   }
+  const cue = reply.captured && capturedSquare(reply) === move.to
+    ? `When moving your ${pieces[move.piece]}, check whether the opponent can capture it before moving.`
+    : reply.san.endsWith("+") || reply.san.endsWith("#")
+      ? `When moving your ${pieces[move.piece]}, check whether the opponent can give check before moving.`
+      : `When ${move.san.endsWith("+") ? "giving check" : `moving your ${pieces[move.piece]}`}, check the opponent's reply before moving.`;
   return {
     point: `${move.san}${capture}; one checked continuation is ${replyFact(fen, move, reply)}.`,
-    cue: `When ${move.san.endsWith("+") ? "giving check" : `moving your ${pieces[move.piece]}`}, check the opponent's reply before moving.`,
+    cue,
     question: `What reply does the checked line give after ${move.san}?`,
     answer: reply.san,
   };

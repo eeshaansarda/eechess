@@ -24,10 +24,6 @@ export function parseMultiPv(lines: string[]): { uci: string; cp: number }[] {
   return [...byIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
 }
 
-/**
- * Single-threaded Stockfish 19 lite in a Web Worker: needs no cross-origin
- * isolation. The engine script finds its .wasm through the URL hash.
- */
 export interface SearchScore {
   fen: string;
   depth: number;
@@ -37,6 +33,10 @@ export interface SearchScore {
   bound: boolean;
 }
 
+/**
+ * Single-threaded Stockfish 19 lite in a Web Worker: needs no cross-origin
+ * isolation. The engine script finds its .wasm through the URL hash.
+ */
 export class WorkerEngine implements Engine {
   private worker: Worker;
   private ready: Promise<void>;

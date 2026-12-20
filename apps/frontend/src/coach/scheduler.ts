@@ -43,7 +43,7 @@ export function newDrillState(mistakeId: string, now: Date): DrillState {
 
 /**
  * Record one drill attempt. `solvedFirstTry` means the first move the player
- * tried was the engine's better move. A position becomes `learned` only when
+ * tried was a confirmed sound move. A position becomes `learned` only when
  * that happens on a local calendar day later than an earlier first-try solve;
  * solving it twice in one sitting proves recall of the screen, not of the idea.
  */

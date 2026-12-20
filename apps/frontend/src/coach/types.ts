@@ -58,7 +58,7 @@ export interface Mistake {
   bestSan: string;
   /** Engine's line from the position, starting with bestSan. */
   line: string[];
-  /** Opponent's best reply to the played move, shown on a wrong answer. */
+  /** Opponent's best reply to the move played in the original game. */
   punishSan: string | null;
   winChanceDrop: number;
   severity: Severity;
