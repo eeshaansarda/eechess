@@ -89,7 +89,7 @@ export async function assessMove(fen: string, uci: string, createEngine = () => 
             if (!bothCp && !sameMate) { confirmSameMove = true; mateConflict = true; continue; }
             if (bothCp && mateConflict) continue;
             if (bothCp && Math.abs(winChance(best.score.value) - winChance(attempt.score.value)) > 0.01 && !confirmSameMove) { confirmSameMove = true; continue; }
-            return { grade: "sound", attempted: attemptedLine, best: bestLine, drop: bothCp ? 0 : null, mate: sameMate, attemptMate: attempt.score.kind === "mate" ? attempt.score.value : null, bestMate: best.score.kind === "mate" ? best.score.value : null };
+            return { grade: "sound" as const, attempted: attemptedLine, best: bestLine, drop: bothCp ? 0 : null, mate: sameMate, attemptMate: attempt.score.kind === "mate" ? attempt.score.value : null, bestMate: best.score.kind === "mate" ? best.score.value : null };
           }
           if (confirmSameMove) continue;
           const assessment = compare(best, attempt);

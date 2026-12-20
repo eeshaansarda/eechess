@@ -236,7 +236,7 @@ function DrillCard({ mistake, game, remaining, playerRating, onFinish, onSkip }:
       } else if (result.grade === "sound") {
         setSolved(true);
         setMessage(`Correct: ${move.san} is a sound move.`);
-        setLesson(teachMove(mistake.fen, result.attempted));
+        setLesson(teachMove(mistake.fen, result.attempted, savedLine(mistake.fen, mistake.line)));
         if (!recorded.current) {
           recorded.current = true;
           try {

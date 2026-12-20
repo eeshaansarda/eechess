@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import { expect, it } from "vitest";
 import { Chess } from "chess.js";
 import { assessMove } from "./drillAnalysis";
-import { explainAttempt, teachMove } from "./drillExplanation";
+import { explainAttempt, savedLine, teachMove } from "./drillExplanation";
 import { WorkerEngine } from "./engine";
 
 function realEngine(): WorkerEngine {
@@ -38,6 +38,12 @@ it("accepts the approved endgame solution after a missed pawn push", async () =>
   const result = await assessMove(fen, "e5f4", realEngine);
   expect(result?.grade).toBe("sound");
   expect(result?.attempted[0].san).toBe("Kf4");
+  const saved = savedLine(fen, ["Kf4", "Kf6", "g5+", "hxg5+", "Kg4"]);
+  const lesson = teachMove(fen, result!.attempted, saved);
+  expect(lesson.point).toContain("the king ends next to the pawn on g5");
+  expect(lesson.cue).toBe("When a pawn push might be captured, check whether your king can get close to the resulting pawn before pushing.");
+  expect(lesson.question).toBe("After hxg5+, which move puts your king next to the pawn on g5?");
+  expect(lesson.answer).toBe("Kg4");
 }, 30000);
 
 it("accepts the approved sound alternative for Black", async () => {

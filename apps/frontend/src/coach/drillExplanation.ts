@@ -43,8 +43,24 @@ export function explainAttempt(fen: string, result: Comparison): string {
 
 export interface Lesson { point: string; cue: string; question: string; answer: string }
 
-export function teachMove(fen: string, line: Move[]): Lesson {
+export function teachMove(fen: string, line: Move[], saved: Move[] | null = null): Lesson {
   const [move, reply] = line;
+  if (move.piece === "k" && saved?.[0]?.lan === move.lan) {
+    for (let i = 2; i + 1 < saved.length; i++) {
+      const push = saved[i - 1];
+      const capture = saved[i];
+      const king = saved[i + 1];
+      if (push.piece !== "p" || push.color !== move.color || push.captured || push.promotion || push.from[0] !== push.to[0] || capture.piece !== "p" || capture.captured !== "p" || capturedSquare(capture) !== push.to || king.piece !== "k" || king.color !== move.color || capture.promotion) continue;
+      const pawn = new Chess(king.after).get(capture.to);
+      if (!pawn || pawn.type !== "p" || pawn.color !== capture.color || Math.max(Math.abs(king.to.charCodeAt(0) - capture.to.charCodeAt(0)), Math.abs(Number(king.to[1]) - Number(capture.to[1]))) !== 1) continue;
+      return {
+        point: `${move.san} moves the king to ${move.to}. In the checked line ${saved.slice(1, i + 2).map((item) => item.san).join(" ")}, the king ends next to the pawn on ${capture.to}.`,
+        cue: "When a pawn push might be captured, check whether your king can get close to the resulting pawn before pushing.",
+        question: `After ${capture.san}, which move puts your king next to the pawn on ${capture.to}?`,
+        answer: king.san,
+      };
+    }
+  }
   const chess = new Chess(fen);
   chess.move(move.san);
   const capture = move.captured ? ` captures the ${pieces[move.captured]} on ${capturedSquare(move)}` : move.san.endsWith("#") ? " gives checkmate" : move.san.endsWith("+") ? " gives check" : ` moves the ${pieces[move.piece]} to ${move.to}`;
