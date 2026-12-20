@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
 import { Chess, type PieceSymbol, type Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import { Button } from "@/components/ui/button";
@@ -17,8 +16,8 @@ import type { CoachGame, CoachSettings, DrillState, Mistake } from "@/coach/type
 type Tab = "drill" | "ideas" | "patterns" | "data";
 
 const board = {
-  customDarkSquareStyle: { backgroundColor: "#475569" },
-  customLightSquareStyle: { backgroundColor: "#94a3b8" },
+  customDarkSquareStyle: { backgroundColor: "var(--tile-dark)" },
+  customLightSquareStyle: { backgroundColor: "var(--tile-light)" },
 };
 
 export default function Coach() {
@@ -127,16 +126,14 @@ export default function Coach() {
   }
 
   return (
-    <div className="min-h-svh bg-slate-900 p-4 text-white md:p-8">
-      <div className="mx-auto max-w-5xl">
-        <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-bold tracking-tight">Coach</h1>
-          <Link to="/" className="text-slate-300 underline">Home</Link>
-        </div>
-        <div className="mt-4 flex gap-2">
+    <main className="workspace coach-workspace">
+      <div>
+        <p className="eyebrow">Personal practice</p>
+        <h1 className="coach-heading">Coach</h1>
+        <div className="coach-tabs" aria-label="Coach sections">
           {(["drill", "ideas", "patterns", "data"] as Tab[]).map((t) => (
-            <Button key={t} variant={tab === t ? "secondary" : "ghost"} onClick={() => setTab(t)}>
-              {t === "drill" ? "Drill" : t === "ideas" ? "Ideas" : t === "patterns" ? "Patterns" : "Games & data"}
+            <Button key={t} variant={tab === t ? "secondary" : "ghost"} aria-pressed={tab === t} onClick={() => setTab(t)}>
+              {t === "drill" ? "Today" : t === "ideas" ? "Ideas" : t === "patterns" ? "Patterns" : "Games & data"}
             </Button>
           ))}
         </div>
@@ -144,7 +141,10 @@ export default function Coach() {
           {games.length} games, {mistakes.length} mistakes. Everything is stored in this browser only.
         </p>
         <div className="mt-6">
-          {tab === "drill" && <Drill mistakes={mistakes} games={games} drills={drills} store={store} playerRating={playerRating} onChange={reload} />}
+          {tab === "drill" && <>
+            <Drill mistakes={mistakes} games={games} drills={drills} store={store} playerRating={playerRating} onChange={reload} />
+            {games.length === 0 && <section className="coach-first-import"><h2>Import your games</h2><DataPanel store={store} settings={settings} setSettings={setSettings} status={status} busy={busy} playerRating={playerRating} onRescore={rescore} onImport={importAndAnalyse} onArchive={importArchive} onChange={reload} setStatus={setStatus} /></section>}
+          </>}
           {tab === "ideas" && <Ideas mistakes={mistakes} games={games} playerRating={playerRating} />}
           {tab === "patterns" && <Patterns mistakes={mistakes} />}
           {tab === "data" && (
@@ -152,7 +152,7 @@ export default function Coach() {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -162,7 +162,7 @@ function Drill({ mistakes, games, drills, store, playerRating, onChange }: { mis
   const queue = useMemo(() => buildQueue(mistakes, drills, new Date(), undefined, playerRating), [mistakes, drills, playerRating]);
   const current = held ?? queue.find((m) => !skipped.has(m.id));
   if (!current) {
-    return <p className="text-slate-300">{mistakes.length ? "Nothing due today. Come back tomorrow." : "No mistakes yet. Add your usernames under Games & data and import."}</p>;
+    return <p className="text-slate-300">{mistakes.length ? "Nothing due today. Come back tomorrow." : "No mistakes yet. Import games to find positions to practise."}</p>;
   }
   const game = games.find((g) => g.key === current.gameKey);
   return (
@@ -258,9 +258,9 @@ function DrillCard({ mistake, game, remaining, playerRating, onFinish, onSkip }:
   const validFallback = fallback?.[0]?.san === mistake.bestSan ? fallback : null;
 
   return (
-    <div className="grid gap-8 md:grid-cols-2">
+    <div className="coach-drill-layout">
       <Chessboard position={fen} onPieceDrop={(from, to) => onDrop(from, to)} onPromotionCheck={(from, to) => !solved && !locked.current && legalPromotion(mistake.fen, from, to)} onPromotionPieceSelect={(piece, from, to) => !!piece && !!from && !!to && onDrop(from, to, piece[1].toLowerCase() as PieceSymbol)} boardOrientation={mistake.playerColor === "b" ? "black" : "white"} arePiecesDraggable={!solved && !busy} {...board} />
-      <div className="flex flex-col gap-3">
+      <div className="coach-review-panel">
         <p className="text-slate-400">{remaining} left today · {mistake.severity} · {mistake.phase} · {mistake.opening}</p>
         <p className="text-xl">Find a better move for {mistake.playerColor === "w" ? "White" : "Black"}.</p>
         <FindNote mistake={mistake} playerRating={playerRating} />
@@ -326,7 +326,7 @@ function Patterns({ mistakes }: { mistakes: Mistake[] }) {
   const Bars = ({ rows }: { rows: ReturnType<typeof clusterBy> }) => (
     <ul className="flex flex-col gap-2">
       {rows.map((r) => (
-        <li key={r.label} className="grid grid-cols-[14rem_1fr_6rem] items-center gap-3 text-sm">
+        <li key={r.label} className="coach-pattern-row">
           <span className="truncate capitalize">{r.label}</span>
           <span className="h-3 rounded bg-slate-800"><span className="block h-3 rounded bg-sky-400" style={{ width: `${(r.mistakes / max) * 100}%` }} /></span>
           <span className="text-slate-300">{r.mistakes} ({r.blunders} blunders)</span>

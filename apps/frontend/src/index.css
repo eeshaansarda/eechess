@@ -183,3 +183,25 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .game-layout { grid-template-columns: 1fr; gap: 14px; }
   .game-setup .game-panel { grid-row: 1; }
 }
+.coach-heading { margin: 7px 0 14px; font: 400 41px/1.03 Georgia, serif; letter-spacing: -.034em; }
+.coach-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--edge); padding-bottom: 8px; }
+.coach-workspace [data-slot="button"] { min-height: 44px; border: 1px solid var(--edge); background: var(--surface); color: var(--text); }
+.coach-workspace [data-slot="button"]:hover { background: var(--sub); }
+.coach-workspace .coach-tabs [data-slot="button"] { border-color: transparent; background: transparent; color: var(--text-muted); }
+.coach-workspace .coach-tabs [aria-pressed="true"] { border-color: var(--edge); background: var(--sub); color: var(--accent-ink); }
+.coach-workspace .text-slate-400, .coach-workspace .text-slate-300, .coach-workspace .text-slate-200 { color: var(--text-muted); }
+.coach-workspace .text-sky-300 { color: var(--accent-ink); }
+.coach-workspace input:not([type="checkbox"]):not([type="file"]) { min-height: 44px; background: var(--surface); color: var(--text); border-color: var(--edge); }
+.coach-drill-layout { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.coach-review-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); }
+.coach-pattern-row { display: grid; grid-template-columns: minmax(0, 14rem) minmax(2rem, 1fr) auto; align-items: center; gap: 12px; font-size: 14px; }
+@media (max-width: 700px) {
+  .coach-heading { font-size: 34px; }
+  .coach-tabs { gap: 2px; }
+  .coach-tabs [data-slot="button"] { padding-inline: 8px; }
+  .coach-drill-layout { grid-template-columns: 1fr; gap: 14px; }
+  .coach-pattern-row { grid-template-columns: minmax(0, 1fr) minmax(2rem, 1fr); }
+  .coach-pattern-row > :last-child { grid-column: 1 / -1; }
+}
+.coach-first-import { margin-top: 22px; padding: 18px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); }
+.coach-first-import h2 { margin: 0 0 14px; font: 400 26px/1.1 Georgia, serif; }
