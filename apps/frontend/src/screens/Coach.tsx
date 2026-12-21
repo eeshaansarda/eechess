@@ -206,6 +206,7 @@ function DrillCard({ mistake, game, position, total, playerRating, onFinish, onN
   const [ungraded, setUngraded] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
   const [needsRetry, setNeedsRetry] = useState(false);
+  const [saving, setSaving] = useState(false);
   const recorded = useRef(false);
   const locked = useRef(false);
   const sequence = useRef(0);
@@ -250,10 +251,13 @@ function DrillCard({ mistake, game, position, total, playerRating, onFinish, onN
         setLesson(teachMove(mistake.fen, result.attempted, savedLine(mistake.fen, mistake.line)));
         if (!recorded.current) {
           recorded.current = true;
+          setSaving(true);
           try {
             await onFinish(wrongs === 0);
           } catch {
             if (id === sequence.current) setMessage(`Correct: ${move.san} is sound, but the review could not be saved.`);
+          } finally {
+            if (id === sequence.current) setSaving(false);
           }
         }
       } else {
@@ -284,7 +288,7 @@ function DrillCard({ mistake, game, position, total, playerRating, onFinish, onN
           <a className="text-sky-300 underline" href={`${game.url}#${mistake.ply + 1}`} target="_blank" rel="noreferrer">Open the original game</a>
         )}
         {solved ? (
-          <Button onClick={onNext}>Next position</Button>
+          <Button disabled={saving} onClick={onNext}>{saving ? "Saving review…" : "Next position"}</Button>
         ) : (<>
           {needsRetry && <Button onClick={() => { locked.current = false; setNeedsRetry(false); setFen(mistake.fen); setMessage(""); }}>Try again</Button>}
           <Button variant="ghost" onClick={onSkip}>Skip for now</Button>
