@@ -10,6 +10,7 @@ export const MSG = {
   ERROR: "error",
   RESIGN: "resign",
   RECONNECT: "reconnect",
+  RECONNECT_FAILED: "reconnectFailed",
 } as const;
 
 // Client to Server
@@ -90,4 +91,5 @@ export type ErrorServerMessage = {
 };
 
 export type QueueLeftServerMessage = { type: typeof MSG.QUEUE_LEFT };
-export type ServerMessage = InitGameServerMessage | MoveServerMessage | GameOverServerMessage | GameStateServerMessage | ErrorServerMessage | QueueLeftServerMessage;
+export type ReconnectFailedServerMessage = { type: typeof MSG.RECONNECT_FAILED };
+export type ServerMessage = ReconnectFailedServerMessage | InitGameServerMessage | MoveServerMessage | GameOverServerMessage | GameStateServerMessage | ErrorServerMessage | QueueLeftServerMessage;

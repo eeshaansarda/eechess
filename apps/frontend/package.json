@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@eechess/shared": "workspace:*",
-    "@radix-ui/react-dialog": "^1.1.14",
     "@radix-ui/react-slot": "^1.2.3",
     "@tailwindcss/vite": "^4.1.10",
     "chess.js": "^1.4.0",

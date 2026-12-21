@@ -93,3 +93,12 @@ test('the final checkmating move reaches the opponent and spectator', async () =
     assert.equal(result.payload.winner, 'black');
   } finally { await app.close(); }
 });
+
+test('an unavailable game answers a reconnect request', async () => {
+  const app = await server();
+  try {
+    const player = await app.connect('returning-player');
+    player.send({ type: 'reconnect' });
+    assert.deepEqual(await player.next('reconnectFailed'), { type: 'reconnectFailed' });
+  } finally { await app.close(); }
+});

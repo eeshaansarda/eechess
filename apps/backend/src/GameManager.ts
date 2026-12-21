@@ -133,7 +133,7 @@ export class GameManager {
             game.reconnectPlayer(user.playerId, user);
             console.log(`Player ${user.playerId} reconnected to game ${game.id}`);
         } else {
-            console.log(`No game found for player ${user.playerId} to reconnect to.`);
+            user.send(JSON.stringify({ type: MSG.RECONNECT_FAILED }));
         }
     }
 

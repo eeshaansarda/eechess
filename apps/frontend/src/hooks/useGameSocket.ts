@@ -22,12 +22,14 @@ export function useGameSocket() {
     } = useGameStore();
 
     const handler = useRef<(message: ServerMessage) => void>(() => {});
+    const awaitingReconnect = useRef(false);
 
     useEffect(() => {
         if (!socket) return;
 
         const gameId = localStorage.getItem('gameId');
         if (gameId) {
+            awaitingReconnect.current = true;
             const message: ReconnectClientMessage = { type: MSG.RECONNECT };
             socket.send(JSON.stringify(message));
         }
@@ -64,7 +66,15 @@ export function useGameSocket() {
 
     handler.current = (message: ServerMessage) => {
         switch (message.type) {
+            case MSG.RECONNECT_FAILED:
+                awaitingReconnect.current = false;
+                localStorage.removeItem("gameId");
+                setStarted(false);
+                setGameOver(true);
+                setGameResult("The game is no longer available. A disconnected player forfeits after 60 seconds.");
+                break;
             case MSG.INIT_GAME: {
+                awaitingReconnect.current = false;
                 setLeavingQueue(false);
                 const newGame = message.payload.fen ? new Chess(message.payload.fen) : new Chess();
                 setGame(newGame);
@@ -135,11 +145,11 @@ export function useGameSocket() {
         setStarted(false);
     };
 
-    const sendMove = (from: string, to: string, piece: string) => {
-        if (!socket || !playerColor) return false;
+    const sendMove = (from: string, to: string, piece: string, chosenPromotion?: string) => {
+        if (!socket || !playerColor || awaitingReconnect.current || !useGameStore.getState().started) return false;
         if (playerColor !== piece[0] || playerColor !== game.turn()) return false;
 
-        const promotion = piece[1].toLowerCase() ?? "q";
+        const promotion = chosenPromotion ?? (piece[1].toLowerCase() === "p" && (to[1] === "8" || to[1] === "1") ? "q" : undefined);
         const gameCopy = new Chess(game.fen());
 
         try {
@@ -163,9 +173,10 @@ export function useGameSocket() {
 
         const isSeeking = localStorage.getItem('isSeeking');
         if (isSeeking === 'true') {
-            // another tab is already seeking
+            setSpectatorError("A search may be active in another tab. Close it, or clear the search marker to try again here.");
             return;
         }
+        setSpectatorError("");
 
         setLeavingQueue(false);
         setIsSeeking(true);
@@ -203,6 +214,14 @@ export function useGameSocket() {
         sendMove,
         startGame,
         spectateGame,
+        clearSearchMarker: () => { localStorage.removeItem('isSeeking'); setSpectatorError(""); },
+        leaveSpectating: () => {
+            useGameStore.getState().resetGame();
+            const url = new URL(window.location.href);
+            url.searchParams.delete('gameId');
+            window.history.replaceState(window.history.state, '', url);
+            reconnect();
+        },
         resignGame,
     };
 } 

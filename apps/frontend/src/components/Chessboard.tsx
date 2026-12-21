@@ -4,21 +4,24 @@ import { memo, useState } from "react";
 
 type Props = {
     position: string;
-    onMove: (from: Square, to: Square, piece: string) => boolean;
+    onMove: (from: Square, to: Square, piece: string, promotion?: string) => boolean;
     playerColor: "w" | "b" | null;
+    disabled?: boolean;
+    onPromotionCheck?: (from: Square, to: Square) => boolean;
 };
 
-const Chessboard = memo(({ position, onMove, playerColor }: Props) => {
+const Chessboard = memo(({ position, onMove, playerColor, disabled = false, onPromotionCheck }: Props) => {
     const [selected, setSelected] = useState<Square | null>(null);
     const [cursor, setCursor] = useState<Square>("e2");
     const [keyboard, setKeyboard] = useState(false);
     const chess = new Chess(position);
 
     function choose(square: Square) {
+        if (disabled) return;
         const piece = chess.get(square);
         if (selected && selected !== square) {
             const moving = chess.get(selected);
-            if (moving && onMove(selected, square, `${moving.color}${moving.type.toUpperCase()}`)) {
+            if (moving && onMove(selected, square, `${moving.color}${moving.type.toUpperCase()}`, moving.type === "p" && (square[1] === "8" || square[1] === "1") ? "q" : undefined)) {
                 setSelected(null);
                 return;
             }
@@ -48,6 +51,9 @@ const Chessboard = memo(({ position, onMove, playerColor }: Props) => {
         <Board
             position={position}
             onPieceDrop={(from, to, piece) => { setSelected(null); return onMove(from, to, piece); }}
+            onPromotionCheck={onPromotionCheck}
+            onPromotionPieceSelect={(piece, from, to) => !!piece && !!from && !!to && onMove(from, to, piece, piece[1].toLowerCase())}
+            arePiecesDraggable={!disabled && !!playerColor}
             onSquareClick={(square) => { setCursor(square); choose(square); }}
             boardOrientation={playerColor === "b" ? "black" : "white"}
             customBoardStyle={{ borderRadius: "4px" }}

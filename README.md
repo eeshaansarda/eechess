@@ -94,6 +94,8 @@ eechess/
    pnpm dev
    ```
 
+The backend accepts `PORT` (default `8080`). Set `VITE_WS_URL` for the frontend when the WebSocket server is not at `ws://localhost:8080`.
+
 4. **Open your browser**
    - Frontend: http://localhost:5173
    - Backend WebSocket: ws://localhost:8080
@@ -118,10 +120,10 @@ AGPL-3.0 (see `LICENSE`), because the Coach ships and runs Maia-3's model weight
 ## 🎮 How to Play
 
 1. Navigate to the application in your browser
-2. Click "Play Online" to start a new game
-3. Wait for an opponent to join
-4. Make moves by dragging pieces on the chessboard
-5. The game automatically validates moves and enforces chess rules
+2. Open Play, choose **Find opponent**, and wait for a match; **Leave queue** cancels the search
+3. Move by dragging, tapping a piece and destination, or using arrow keys and Enter on the board
+4. The game validates moves and enforces chess rules; reconnect within 60 seconds after a disconnection
+5. Watch a game by entering its ID in the Play lobby
 
 ## 🔧 Development
 
@@ -130,6 +132,7 @@ AGPL-3.0 (see `LICENSE`), because the Coach ships and runs Maia-3's model weight
 **Backend:**
 - `pnpm build` - Build TypeScript to JavaScript
 - `pnpm start` - Start the production server
+- `pnpm test` - Build and run backend tests
 
 **Frontend:**
 - `pnpm dev` - Start development server
@@ -175,7 +178,7 @@ Sent to a player when they start a new game, assigning them a color.
 **Make a Move:**
 ```json
 {
-  "type": "move",
+  "type": "makeMove",
   "payload": {
     "move": {
       "from": "e2",
@@ -184,6 +187,10 @@ Sent to a player when they start a new game, assigning them a color.
   }
 }
 ```
+
+**Leave queue:** Send `{"type":"leaveQueue"}`; the server replies with `{"type":"queueLeft"}`.
+
+**Errors:** The server sends `{"type":"error","payload":{"message":"Game not found. Check the ID and try again."}}` for an unavailable spectator game. A failed reconnect sends `{"type":"reconnectFailed"}`.
 
 **Game Over:**
 ```json

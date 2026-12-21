@@ -4,7 +4,7 @@ import { GameBoard } from "@/components/GameBoard";
 import { GameInfo } from "@/components/GameInfo";
 
 function Game() {
-    const { socket, connectionStatus, reconnect, sendMove, startGame, spectateGame, resignGame, leaveQueue, leavingQueue, spectating, spectatorError } = useGameSocket();
+    const { socket, connectionStatus, reconnect, sendMove, startGame, spectateGame, resignGame, leaveQueue, leavingQueue, spectating, spectatorError, clearSearchMarker, leaveSpectating } = useGameSocket();
     const { started, gameOver } = useGameStore();
 
     return (
@@ -14,7 +14,7 @@ function Game() {
                 <GameBoard onMove={sendMove} />
             </div>
             <section className="game-panel" aria-live="polite">
-                {!socket ? <div className="game-panel-content"><p className="eyebrow">Play online</p><h1>{connectionStatus === "connecting" ? "Connecting…" : "Connection lost"}</h1><p>{connectionStatus === "connecting" ? "Connecting to the chess server." : "Your game may still be available. Reconnect to continue."}</p>{connectionStatus === "disconnected" && <button className="action-primary" onClick={reconnect}>Reconnect</button>}</div> : <GameInfo onStart={startGame} onLeaveQueue={leaveQueue} onSpectate={spectateGame} onResign={resignGame} leavingQueue={leavingQueue} spectating={spectating} spectatorError={spectatorError} />}
+                {!socket ? <div className="game-panel-content"><p className="eyebrow">Play online</p><h1>{connectionStatus === "connecting" ? "Connecting…" : "Connection lost"}</h1><p>{connectionStatus === "connecting" ? "Connecting to the chess server." : "Your game may still be available. Reconnect to continue."}</p>{connectionStatus === "disconnected" && <button className="action-primary" onClick={reconnect}>Reconnect</button>}</div> : <GameInfo onStart={startGame} onLeaveQueue={leaveQueue} onSpectate={spectateGame} onResign={resignGame} leavingQueue={leavingQueue} spectating={spectating} spectatorError={spectatorError} onClearSearchMarker={clearSearchMarker} onLeaveSpectating={leaveSpectating} />}
             </section>
         </main>
     );

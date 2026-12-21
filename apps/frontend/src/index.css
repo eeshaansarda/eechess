@@ -131,11 +131,7 @@
   --action-text: #172541;
   --tile-light: #edf0f6;
   --tile-dark: #8b99ae;
-  --tile-ink: #142034;
   --tile-focus: #1d3d71;
-  --selected: #d1dfff;
-  --warning: #f5d49b;
-  --success: #a9dfc6;
 }
 
 body { margin: 0; font-family: system-ui, sans-serif; background: var(--field); color: var(--text); }
@@ -189,8 +185,6 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .coach-workspace [data-slot="button"]:hover { background: var(--sub); }
 .coach-workspace .coach-tabs [data-slot="button"] { border-color: transparent; background: transparent; color: var(--text-muted); }
 .coach-workspace .coach-tabs [aria-pressed="true"] { border-color: var(--edge); background: var(--sub); color: var(--accent-ink); }
-.coach-workspace .text-slate-400, .coach-workspace .text-slate-300, .coach-workspace .text-slate-200 { color: var(--text-muted); }
-.coach-workspace .text-sky-300 { color: var(--accent-ink); }
 .coach-workspace input:not([type="checkbox"]):not([type="file"]) { min-height: 44px; background: var(--surface); color: var(--text); border-color: var(--edge); }
 .coach-drill-layout { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 .coach-review-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); }
@@ -205,3 +199,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 }
 .coach-first-import { margin-top: 22px; padding: 18px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); }
 .coach-first-import h2 { margin: 0 0 14px; font: 400 26px/1.1 Georgia, serif; }
+
+.coach-first-import { display: grid; gap: 12px; }
+.coach-first-import label { display: grid; gap: 4px; }
+.coach-first-import select { min-height: 44px; background: var(--surface); color: var(--text); border: 1px solid var(--edge); }

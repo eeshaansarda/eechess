@@ -6,12 +6,14 @@ type Props = {
     onLeaveQueue: () => void;
     onSpectate: (gameId: string) => void;
     onResign: () => void;
+    onClearSearchMarker: () => void;
+    onLeaveSpectating: () => void;
     spectating: boolean;
     spectatorError: string;
     leavingQueue: boolean;
 };
 
-export function GameInfo({ onStart, onLeaveQueue, onSpectate, onResign, spectating, spectatorError, leavingQueue }: Props) {
+export function GameInfo({ onStart, onLeaveQueue, onSpectate, onResign, spectating, spectatorError, leavingQueue, onClearSearchMarker, onLeaveSpectating }: Props) {
     const { started, isSeeking, gameId, game, playerColor, gameOver, gameResult, resetGame } = useGameStore();
     const [spectatorId, setSpectatorId] = useState('');
     const [confirmResign, setConfirmResign] = useState(false);
@@ -32,6 +34,7 @@ export function GameInfo({ onStart, onLeaveQueue, onSpectate, onResign, spectati
                     <input id="spectator-id" value={spectatorId} onChange={(event) => setSpectatorId(event.target.value)} placeholder="Enter game ID" />
                     <button className="action-secondary" disabled={!spectatorId.trim() || spectating} onClick={() => onSpectate(spectatorId)}>{spectating ? "Connecting to game…" : "Watch game"}</button>
                     {spectatorError && <p role="alert">{spectatorError}</p>}
+                    {spectatorError.startsWith("A search") && <button className="action-secondary" onClick={onClearSearchMarker}>Clear search marker</button>}
                 </section>}
             </div>
         );
@@ -42,6 +45,7 @@ export function GameInfo({ onStart, onLeaveQueue, onSpectate, onResign, spectati
             <h1>{game.turn() === 'w' ? 'White' : 'Black'} to move</h1>
             <p>{playerColor ? `You are playing ${playerColor === 'w' ? 'White' : 'Black'}.` : 'You are watching this game.'}</p>
             <div className="game-card"><h2>Game ID</h2><p className="game-id">{gameId}</p></div>
+            {!playerColor && <button className="action-secondary" onClick={onLeaveSpectating}>Back to lobby</button>}
             {playerColor && (confirmResign ? <div className="game-card"><p>Resign this game?</p><button className="action-secondary" onClick={() => setConfirmResign(false)}>Keep playing</button><button className="action-secondary" onClick={() => { setConfirmResign(false); onResign(); }}>Confirm resignation</button></div> : <button className="action-secondary" onClick={() => setConfirmResign(true)}>Resign</button>)}
         </div>
     );
