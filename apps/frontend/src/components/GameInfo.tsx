@@ -21,7 +21,7 @@ export function GameInfo({ onStart, onLeaveQueue, onSpectate, onResign, spectati
     const [confirmResign, setConfirmResign] = useState(false);
 
     if (gameOver) {
-        return <div className="game-panel-content"><p className="eyebrow">Game finished</p><h1>{gameResult}</h1><p>The final position remains on the board.</p><button className="action-primary" onClick={resetGame}>Back to lobby</button></div>;
+        return <div className="game-panel-content"><p className="eyebrow">Game finished</p><h1>{gameResult}</h1><p>The final position remains on the board.</p><button className="action-primary" onClick={playerColor ? resetGame : onLeaveSpectating}>Back to lobby</button></div>;
     }
     if (!started) {
         return (

@@ -117,7 +117,10 @@ export function useGameSocket() {
                 localStorage.removeItem('isSeeking');
                 break;
             case MSG.ERROR:
-                if (!useGameStore.getState().playerColor) useGameStore.getState().resetGame();
+                if (!useGameStore.getState().playerColor) {
+                    useGameStore.getState().resetGame();
+                    navigate('/game', { replace: true });
+                }
                 setSpectating(false);
                 setSpectatorError(message.payload.message);
                 break;
