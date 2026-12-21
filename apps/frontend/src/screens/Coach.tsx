@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Chess, type Square } from "chess.js";
+import { Chess, type PieceSymbol, type Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,8 @@ import { IdbCoachStore } from "@/coach/idbStore";
 import { DEFAULT_SETTINGS, parseSnapshot, type CoachStore } from "@/coach/store";
 import { analysePending, clusterBy, importChesscomArchiveText, importGames, PHASES, scoreMistakes } from "@/coach/service";
 import { ANALYSIS_DEPTH } from "@/coach/analyse";
+import { assessMove } from "@/coach/drillAnalysis";
+import { explainAttempt, legalPromotion, savedLine, teachMove, type Lesson } from "@/coach/drillExplanation";
 import { clampRating, groupOf, isScoredFor, ratingWindow, resolvePlayerRating, WINDOW_BELOW } from "@/coach/maia/findability";
 import { buildQueue, newDrillState, outOfReach, recordAttempt } from "@/coach/scheduler";
 import type { CoachGame, CoachSettings, DrillState, Mistake } from "@/coach/types";
@@ -156,8 +158,9 @@ export default function Coach() {
 
 function Drill({ mistakes, games, drills, store, playerRating, onChange }: { mistakes: Mistake[]; games: CoachGame[]; drills: Map<string, DrillState>; store: CoachStore; playerRating: number | null; onChange: () => Promise<void> }) {
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const [held, setHeld] = useState<Mistake | null>(null);
   const queue = useMemo(() => buildQueue(mistakes, drills, new Date(), undefined, playerRating), [mistakes, drills, playerRating]);
-  const current = queue.find((m) => !skipped.has(m.id));
+  const current = held ?? queue.find((m) => !skipped.has(m.id));
   if (!current) {
     return <p className="text-slate-300">{mistakes.length ? "Nothing due today. Come back tomorrow." : "No mistakes yet. Add your usernames under Games & data and import."}</p>;
   }
@@ -170,11 +173,15 @@ function Drill({ mistakes, games, drills, store, playerRating, onChange }: { mis
       remaining={queue.length}
       playerRating={playerRating}
       onFinish={async (firstTry) => {
+        setHeld(current);
         const base = drills.get(current.id) ?? newDrillState(current.id, new Date());
         await store.putDrill(recordAttempt(base, firstTry, new Date()));
         await onChange();
       }}
-      onSkip={() => setSkipped(new Set(skipped).add(current.id))}
+      onSkip={() => {
+        setSkipped((previous) => new Set(previous).add(current.id));
+        setHeld(null);
+      }}
     />
   );
 }
@@ -184,43 +191,83 @@ function DrillCard({ mistake, game, remaining, playerRating, onFinish, onSkip }:
   const [wrongs, setWrongs] = useState(0);
   const [solved, setSolved] = useState(false);
   const [message, setMessage] = useState("");
+  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [ungraded, setUngraded] = useState(false);
+  const [showSaved, setShowSaved] = useState(false);
   const recorded = useRef(false);
+  const locked = useRef(false);
+  const sequence = useRef(0);
+  const controller = useRef<AbortController | null>(null);
 
-  function onDrop(from: Square, to: Square): boolean {
-    if (solved) return false;
+  useEffect(() => () => {
+    sequence.current++;
+    controller.current?.abort();
+  }, []);
+
+  function onDrop(from: Square, to: Square, promotion?: PieceSymbol): boolean {
+    if (solved || locked.current) return false;
     const chess = new Chess(mistake.fen);
     let move;
     try {
-      move = chess.move({ from, to, promotion: "q" });
+      move = chess.move({ from, to, promotion });
     } catch {
       return false;
     }
-    if (move.san === mistake.bestSan) {
-      setFen(chess.fen());
-      setSolved(true);
-      setMessage(`Correct: ${mistake.line.join(" ")}`);
-      if (!recorded.current) {
-        recorded.current = true;
-        void onFinish(wrongs === 0);
+    const uci = `${move.from}${move.to}${move.promotion ?? ""}`;
+    const id = ++sequence.current;
+    controller.current?.abort();
+    const abort = new AbortController();
+    controller.current = abort;
+    locked.current = true;
+    setBusy(true);
+    setUngraded(false);
+    setShowSaved(false);
+    setFen(chess.fen());
+    setMessage(`Checking ${move.san}…`);
+    void assessMove(mistake.fen, uci, undefined, abort.signal).then(async (result) => {
+      if (id !== sequence.current || abort.signal.aborted) return;
+      locked.current = false;
+      setBusy(false);
+      if (!result) {
+        setFen(mistake.fen);
+        setUngraded(true);
+        setMessage(`Could not assess ${move.san}. This attempt was not graded.`);
+      } else if (result.grade === "sound") {
+        setSolved(true);
+        setMessage(`Correct: ${move.san} is a sound move.`);
+        setLesson(teachMove(mistake.fen, result.attempted, savedLine(mistake.fen, mistake.line)));
+        if (!recorded.current) {
+          recorded.current = true;
+          try {
+            await onFinish(wrongs === 0);
+          } catch {
+            if (id === sequence.current) setMessage(`Correct: ${move.san} is sound, but the review could not be saved.`);
+          }
+        }
+      } else {
+        setWrongs((count) => count + 1);
+        setFen(mistake.fen);
+        setMessage(explainAttempt(mistake.fen, result));
       }
-      return true;
-    }
-    setWrongs(wrongs + 1);
-    const wrong = chess.fen();
-    setFen(wrong);
-    setMessage(mistake.punishSan && move.san === mistake.playedSan ? `${move.san} is what you played in the game; ${mistake.punishSan} punishes it. Try again.` : mistake.punishSan ? `${move.san} is not it. Try again.` : `${move.san} is not it. Try again.`);
-    setTimeout(() => setFen(mistake.fen), 1200);
+    });
     return true;
   }
 
+  const fallback = ungraded ? savedLine(mistake.fen, mistake.line) : null;
+  const validFallback = fallback?.[0]?.san === mistake.bestSan ? fallback : null;
+
   return (
     <div className="grid gap-8 md:grid-cols-2">
-      <Chessboard position={fen} onPieceDrop={onDrop} boardOrientation={mistake.playerColor === "b" ? "black" : "white"} arePiecesDraggable={!solved} {...board} />
+      <Chessboard position={fen} onPieceDrop={(from, to) => onDrop(from, to)} onPromotionCheck={(from, to) => !solved && !locked.current && legalPromotion(mistake.fen, from, to)} onPromotionPieceSelect={(piece, from, to) => !!piece && !!from && !!to && onDrop(from, to, piece[1].toLowerCase() as PieceSymbol)} boardOrientation={mistake.playerColor === "b" ? "black" : "white"} arePiecesDraggable={!solved && !busy} {...board} />
       <div className="flex flex-col gap-3">
         <p className="text-slate-400">{remaining} left today · {mistake.severity} · {mistake.phase} · {mistake.opening}</p>
         <p className="text-xl">Find a better move for {mistake.playerColor === "w" ? "White" : "Black"}.</p>
         <FindNote mistake={mistake} playerRating={playerRating} />
-        <p className="min-h-12 text-slate-200">{message}</p>
+        <p className="min-h-12 text-slate-200" aria-live="polite">{message}</p>
+        {ungraded && validFallback && !showSaved && <Button variant="ghost" onClick={() => setShowSaved(true)}>Show saved solution</Button>}
+        {showSaved && validFallback && <p className="text-slate-300">Saved line, not graded: {validFallback.map((move) => move.san).join(" ")}</p>}
+        {lesson && <div className="space-y-2 text-slate-200"><p>{lesson.point}</p><p>{lesson.cue}</p><p>{lesson.question} <span className="text-slate-400">Answer: {lesson.answer}</span></p></div>}
         {solved && game && (
           <a className="text-sky-300 underline" href={`${game.url}#${mistake.ply + 1}`} target="_blank" rel="noreferrer">Open the original game</a>
         )}
