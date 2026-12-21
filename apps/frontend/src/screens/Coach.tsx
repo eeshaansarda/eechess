@@ -11,6 +11,7 @@ import { assessMove } from "@/coach/drillAnalysis";
 import { explainAttempt, legalPromotion, savedLine, teachMove, type Lesson } from "@/coach/drillExplanation";
 import { clampRating, groupOf, isScoredFor, ratingWindow, resolvePlayerRating, WINDOW_BELOW } from "@/coach/maia/findability";
 import { buildQueue, newDrillState, outOfReach, recordAttempt } from "@/coach/scheduler";
+import { advanceSession, startSession, type Session } from "@/coach/session";
 import type { CoachGame, CoachSettings, DrillState, Mistake } from "@/coach/types";
 
 type Tab = "drill" | "ideas" | "patterns" | "data";
@@ -157,12 +158,23 @@ export default function Coach() {
 }
 
 function Drill({ mistakes, games, drills, store, playerRating, onChange }: { mistakes: Mistake[]; games: CoachGame[]; drills: Map<string, DrillState>; store: CoachStore; playerRating: number | null; onChange: () => Promise<void> }) {
-  const [skipped, setSkipped] = useState<Set<string>>(new Set());
-  const [held, setHeld] = useState<Mistake | null>(null);
+  const [session, setSession] = useState<Session<Mistake> | null>(null);
   const queue = useMemo(() => buildQueue(mistakes, drills, new Date(), undefined, playerRating), [mistakes, drills, playerRating]);
-  const current = held ?? queue.find((m) => !skipped.has(m.id));
+  useEffect(() => {
+    if (!session && queue.length) setSession(startSession(queue));
+  }, [queue, session]);
+  if (!session) {
+    return <p className="text-slate-300">{mistakes.length ? "Nothing due today. Come back tomorrow." : games.length ? "No eligible positions found in your imported games." : "No mistakes yet. Import games to find positions to practise."}</p>;
+  }
+  const current = session.positions[session.cursor];
   if (!current) {
-    return <p className="text-slate-300">{mistakes.length ? "Nothing due today. Come back tomorrow." : "No mistakes yet. Import games to find positions to practise."}</p>;
+    const dueIds = new Set(queue.map((mistake) => mistake.id));
+    const skippedDue = session.skipped.filter((mistake) => dueIds.has(mistake.id));
+    return <section className="coach-review-panel" aria-live="polite">
+      <h2>Session complete</h2>
+      <p>{session.solved} solved · {session.skipped.length} skipped</p>
+      {skippedDue.length > 0 && <Button onClick={() => setSession(startSession(skippedDue))}>Return to skipped positions</Button>}
+    </section>;
   }
   const game = games.find((g) => g.key === current.gameKey);
   return (
@@ -170,23 +182,21 @@ function Drill({ mistakes, games, drills, store, playerRating, onChange }: { mis
       key={current.id}
       mistake={current}
       game={game}
-      remaining={queue.length}
+      position={session.cursor + 1}
+      total={session.positions.length}
       playerRating={playerRating}
       onFinish={async (firstTry) => {
-        setHeld(current);
         const base = drills.get(current.id) ?? newDrillState(current.id, new Date());
         await store.putDrill(recordAttempt(base, firstTry, new Date()));
         await onChange();
       }}
-      onSkip={() => {
-        setSkipped((previous) => new Set(previous).add(current.id));
-        setHeld(null);
-      }}
+      onNext={() => setSession((previous) => previous && advanceSession(previous, "solved"))}
+      onSkip={() => setSession((previous) => previous && advanceSession(previous, "skipped"))}
     />
   );
 }
 
-function DrillCard({ mistake, game, remaining, playerRating, onFinish, onSkip }: { mistake: Mistake; game?: CoachGame; remaining: number; playerRating: number | null; onFinish: (firstTry: boolean) => Promise<void>; onSkip: () => void }) {
+function DrillCard({ mistake, game, position, total, playerRating, onFinish, onNext, onSkip }: { mistake: Mistake; game?: CoachGame; position: number; total: number; playerRating: number | null; onFinish: (firstTry: boolean) => Promise<void>; onNext: () => void; onSkip: () => void }) {
   const [fen, setFen] = useState(mistake.fen);
   const [wrongs, setWrongs] = useState(0);
   const [solved, setSolved] = useState(false);
@@ -195,6 +205,7 @@ function DrillCard({ mistake, game, remaining, playerRating, onFinish, onSkip }:
   const [busy, setBusy] = useState(false);
   const [ungraded, setUngraded] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
+  const [needsRetry, setNeedsRetry] = useState(false);
   const recorded = useRef(false);
   const locked = useRef(false);
   const sequence = useRef(0);
@@ -247,7 +258,8 @@ function DrillCard({ mistake, game, remaining, playerRating, onFinish, onSkip }:
         }
       } else {
         setWrongs((count) => count + 1);
-        setFen(mistake.fen);
+        locked.current = true;
+        setNeedsRetry(true);
         setMessage(explainAttempt(mistake.fen, result));
       }
     });
@@ -259,9 +271,9 @@ function DrillCard({ mistake, game, remaining, playerRating, onFinish, onSkip }:
 
   return (
     <div className="coach-drill-layout">
-      <Chessboard position={fen} onPieceDrop={(from, to) => onDrop(from, to)} onPromotionCheck={(from, to) => !solved && !locked.current && legalPromotion(mistake.fen, from, to)} onPromotionPieceSelect={(piece, from, to) => !!piece && !!from && !!to && onDrop(from, to, piece[1].toLowerCase() as PieceSymbol)} boardOrientation={mistake.playerColor === "b" ? "black" : "white"} arePiecesDraggable={!solved && !busy} {...board} />
+      <Chessboard position={fen} onPieceDrop={(from, to) => onDrop(from, to)} onPromotionCheck={(from, to) => !solved && !locked.current && legalPromotion(mistake.fen, from, to)} onPromotionPieceSelect={(piece, from, to) => !!piece && !!from && !!to && onDrop(from, to, piece[1].toLowerCase() as PieceSymbol)} boardOrientation={mistake.playerColor === "b" ? "black" : "white"} arePiecesDraggable={!solved && !busy && !needsRetry} {...board} />
       <div className="coach-review-panel">
-        <p className="text-slate-400">{remaining} left today · {mistake.severity} · {mistake.phase} · {mistake.opening}</p>
+        <p className="text-slate-400">Position {position} of {total} · {mistake.severity} · {mistake.phase} · {mistake.opening}</p>
         <p className="text-xl">Find a better move for {mistake.playerColor === "w" ? "White" : "Black"}.</p>
         <FindNote mistake={mistake} playerRating={playerRating} />
         <p className="min-h-12 text-slate-200" aria-live="polite">{message}</p>
@@ -272,10 +284,11 @@ function DrillCard({ mistake, game, remaining, playerRating, onFinish, onSkip }:
           <a className="text-sky-300 underline" href={`${game.url}#${mistake.ply + 1}`} target="_blank" rel="noreferrer">Open the original game</a>
         )}
         {solved ? (
-          <Button onClick={onSkip}>Next position</Button>
-        ) : (
+          <Button onClick={onNext}>Next position</Button>
+        ) : (<>
+          {needsRetry && <Button onClick={() => { locked.current = false; setNeedsRetry(false); setFen(mistake.fen); setMessage(""); }}>Try again</Button>}
           <Button variant="ghost" onClick={onSkip}>Skip for now</Button>
-        )}
+        </>)}
       </div>
     </div>
   );
