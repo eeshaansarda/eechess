@@ -2,35 +2,21 @@ import { useGameSocket } from "@/hooks/useGameSocket";
 import { useGameStore } from "@/lib/store";
 import { GameBoard } from "@/components/GameBoard";
 import { GameInfo } from "@/components/GameInfo";
-import { GameOverDialog } from "@/components/GameOverDialog";
 
 function Game() {
-    const { socket, sendMove, startGame, spectateGame, resignGame } = useGameSocket();
-    const { resetGame } = useGameStore();
-
-    if (!socket) {
-        return (
-            <div className="flex min-h-svh items-center justify-center bg-slate-900 text-white">
-                Connecting...
-            </div>
-        );
-    }
+    const { socket, connectionStatus, reconnect, sendMove, startGame, spectateGame, resignGame, leaveQueue, leavingQueue, spectating, spectatorError, queueWarning, notice, clearSearchMarker, leaveSpectating } = useGameSocket();
+    const { started, gameOver } = useGameStore();
 
     return (
-        <div className="flex min-h-svh items-center justify-center bg-slate-900">
-            <GameOverDialog onGoToLobby={resetGame} />
-            <div className="grid w-full max-w-7xl grid-cols-1 gap-8 p-4 md:grid-cols-3 md:p-8">
+        <main className={`workspace game-layout ${!started && !gameOver ? "game-setup" : ""}`}>
+            <div className="board-frame">
+                <div className="board-meta"><span>{gameOver ? "Final position" : started ? "Current position" : "Starting position"}</span></div>
                 <GameBoard onMove={sendMove} />
-                <div className="flex flex-col gap-6 rounded-lg bg-slate-800 p-6 shadow-lg md:col-span-1">
-                    <h1 className="text-4xl font-bold text-white tracking-tighter">eechess</h1>
-                    <GameInfo 
-                        onStart={startGame}
-                        onSpectate={spectateGame}
-                        onResign={resignGame}
-                    />
-                </div>
             </div>
-        </div>
+            <section className="game-panel" aria-live="polite">
+                {!socket ? <div className="game-panel-content"><p className="eyebrow">Play online</p><h1>{connectionStatus === "connecting" ? "Connecting…" : "Connection lost"}</h1><p>{connectionStatus === "connecting" ? "Connecting to the chess server." : "Your game may still be available. Reconnect to continue."}</p>{connectionStatus === "disconnected" && <button className="action-primary" onClick={reconnect}>Reconnect</button>}</div> : <GameInfo onStart={startGame} onLeaveQueue={leaveQueue} onSpectate={spectateGame} onResign={resignGame} leavingQueue={leavingQueue} spectating={spectating} spectatorError={spectatorError} queueWarning={queueWarning} notice={notice} onClearSearchMarker={clearSearchMarker} onLeaveSpectating={leaveSpectating} />}
+            </section>
+        </main>
     );
 }
 

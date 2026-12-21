@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useGameStore } from "@/lib/store";
 
-const WS_URL = "ws://localhost:8080";
+const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8080";
 
 function getPlayerId() {
     let playerId = localStorage.getItem('playerId');
@@ -13,24 +14,39 @@ function getPlayerId() {
 
 export function useSocket() {
     const [socket, setSocket] = useState<WebSocket | null>(null);
-
-    useEffect(() => {
-        const playerId = getPlayerId();
-        const wsUrl = `${WS_URL}?playerId=${playerId}`;
-        const ws = new WebSocket(wsUrl);
-        
-        ws.onopen = () => {
-            setSocket(ws);
-        }
-
-        ws.onclose = () => {
-            setSocket(null);
-        }
-
-        return () => {
-            ws.close();
-        }
+    const [status, setStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
+    const [generation, setGeneration] = useState(0);
+    const reconnect = useCallback(() => {
+        setStatus("connecting");
+        setGeneration((value) => value + 1);
     }, []);
 
-    return socket;
+    useEffect(() => {
+        let active = true;
+        const ws = new WebSocket(`${WS_URL}?playerId=${getPlayerId()}`);
+        ws.onopen = () => {
+            if (!active) return;
+            setSocket(ws);
+            setStatus("connected");
+        };
+        ws.onclose = () => {
+            if (!active) return;
+            setSocket(null);
+            setStatus("disconnected");
+            if (useGameStore.getState().isSeeking) {
+                localStorage.removeItem('isSeeking');
+                useGameStore.getState().setIsSeeking(false);
+            }
+        };
+        return () => {
+            active = false;
+            ws.close();
+            if (useGameStore.getState().isSeeking) {
+                localStorage.removeItem('isSeeking');
+                useGameStore.getState().setIsSeeking(false);
+            }
+        };
+    }, [generation]);
+
+    return { socket, status, reconnect };
 }

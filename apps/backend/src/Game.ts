@@ -110,6 +110,14 @@ export class Game {
             return;
         }
 
+        const opponent = (user === this.player1) ? this.player2 : this.player1;
+        const moveMessage: MoveServerMessage = {
+            type: MSG.MOVE,
+            payload: move
+        };
+        opponent.send(JSON.stringify(moveMessage));
+        this.spectators.forEach(s => s.send(JSON.stringify(moveMessage)));
+
         if (this.board.isGameOver()) {
             let winner: "white" | "black" | null = null;
             if (this.board.isCheckmate()) {
@@ -125,13 +133,6 @@ export class Game {
             return;
         }
 
-        const opponent = (user === this.player1) ? this.player2 : this.player1;
-        const moveMessage: MoveServerMessage = {
-            type: MSG.MOVE,
-            payload: move
-        };
-        opponent.send(JSON.stringify(moveMessage));
-        this.spectators.forEach(s => s.send(JSON.stringify(moveMessage)));
     }
 
     public resign(resigningUser: User) {

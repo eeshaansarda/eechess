@@ -1,5 +1,7 @@
 export const MSG = {
   JOIN_GAME: "joinGame",
+  LEAVE_QUEUE: "leaveQueue",
+  QUEUE_LEFT: "queueLeft",
   INIT_GAME: "initGame",
   MAKE_MOVE: "makeMove",
   MOVE: "move",
@@ -8,6 +10,7 @@ export const MSG = {
   ERROR: "error",
   RESIGN: "resign",
   RECONNECT: "reconnect",
+  RECONNECT_FAILED: "reconnectFailed",
 } as const;
 
 // Client to Server
@@ -46,7 +49,8 @@ export type ReconnectClientMessage = {
     type: typeof MSG.RECONNECT;
 }
 
-export type ClientMessage = JoinGameClientMessage | MakeMoveClientMessage | ResignClientMessage | ReconnectClientMessage;
+export type LeaveQueueClientMessage = { type: typeof MSG.LEAVE_QUEUE };
+export type ClientMessage = JoinGameClientMessage | MakeMoveClientMessage | ResignClientMessage | ReconnectClientMessage | LeaveQueueClientMessage;
 
 // Server Messages
 export type InitGameServerMessage = {
@@ -81,4 +85,11 @@ export type GameStateServerMessage = {
     }
 }
 
-export type ServerMessage = InitGameServerMessage | MoveServerMessage | GameOverServerMessage | GameStateServerMessage;
+export type ErrorServerMessage = {
+    type: typeof MSG.ERROR;
+    payload: { message: string };
+};
+
+export type QueueLeftServerMessage = { type: typeof MSG.QUEUE_LEFT };
+export type ReconnectFailedServerMessage = { type: typeof MSG.RECONNECT_FAILED };
+export type ServerMessage = ReconnectFailedServerMessage | InitGameServerMessage | MoveServerMessage | GameOverServerMessage | GameStateServerMessage | ErrorServerMessage | QueueLeftServerMessage;

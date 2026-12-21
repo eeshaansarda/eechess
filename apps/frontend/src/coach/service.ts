@@ -11,7 +11,7 @@ export interface ImportResult {
   errors: string[];
 }
 
-export async function importGames(store: CoachStore, fetchImpl: typeof fetch = fetch, onProgress: (msg: string) => void = () => {}): Promise<ImportResult> {
+export async function importGames(store: CoachStore, fetchImpl: typeof fetch = fetch, onProgress: (msg: string) => void = () => {}, source?: Site): Promise<ImportResult> {
   const settings = await store.getSettings();
   const jobs: [Site, string, typeof fetchLichessGames][] = [
     ["lichess", settings.lichessUsername.trim(), fetchLichessGames],
@@ -19,7 +19,7 @@ export async function importGames(store: CoachStore, fetchImpl: typeof fetch = f
   ];
   const result: ImportResult = { added: 0, errors: [] };
   for (const [site, name, fetchGames] of jobs) {
-    if (!name) continue;
+    if (!name || (source && source !== site)) continue;
     const label = site === "lichess" ? "Lichess" : "chess.com";
     onProgress(`Importing ${label} games for ${name}…`);
     try {
