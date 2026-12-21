@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useSocket } from "./useSocket";
+import { useNavigate } from "react-router";
 import { useGameStore } from "@/lib/store";
 import { Chess } from "chess.js";
 import { MSG, type ServerMessage, type JoinGameClientMessage, type MakeMoveClientMessage, type ResignClientMessage, type ReconnectClientMessage, type MovePayload } from "@eechess/shared";
 
 export function useGameSocket() {
     const { socket, status: connectionStatus, reconnect } = useSocket();
+    const navigate = useNavigate();
+    const [queueWarning, setQueueWarning] = useState(false);
+    const [notice, setNotice] = useState("");
     const [spectatorError, setSpectatorError] = useState("");
     const [spectating, setSpectating] = useState(false);
     const [leavingQueue, setLeavingQueue] = useState(false);
@@ -69,9 +73,8 @@ export function useGameSocket() {
             case MSG.RECONNECT_FAILED:
                 awaitingReconnect.current = false;
                 localStorage.removeItem("gameId");
-                setStarted(false);
-                setGameOver(true);
-                setGameResult("The game is no longer available. A disconnected player forfeits after 60 seconds.");
+                useGameStore.getState().resetGame();
+                setNotice("The game is no longer available. A disconnected player forfeits after 60 seconds.");
                 break;
             case MSG.INIT_GAME: {
                 awaitingReconnect.current = false;
@@ -114,6 +117,7 @@ export function useGameSocket() {
                 localStorage.removeItem('isSeeking');
                 break;
             case MSG.ERROR:
+                if (!useGameStore.getState().playerColor) useGameStore.getState().resetGame();
                 setSpectating(false);
                 setSpectatorError(message.payload.message);
                 break;
@@ -173,10 +177,11 @@ export function useGameSocket() {
 
         const isSeeking = localStorage.getItem('isSeeking');
         if (isSeeking === 'true') {
-            setSpectatorError("A search may be active in another tab. Close it, or clear the search marker to try again here.");
+            setQueueWarning(true);
             return;
         }
-        setSpectatorError("");
+        setQueueWarning(false);
+        setNotice("");
 
         setLeavingQueue(false);
         setIsSeeking(true);
@@ -188,6 +193,7 @@ export function useGameSocket() {
     const spectateGame = (gameId: string) => {
         if (!socket || !gameId.trim()) return;
         setSpectatorError("");
+        navigate(`/game?gameId=${encodeURIComponent(gameId.trim())}`, { replace: true });
         setSpectating(true);
         const message: JoinGameClientMessage = { type: MSG.JOIN_GAME, payload: { gameId: gameId.trim() } };
         socket.send(JSON.stringify(message));
@@ -205,6 +211,8 @@ export function useGameSocket() {
         reconnect,
         spectating,
         spectatorError,
+        queueWarning,
+        notice,
         leavingQueue,
         leaveQueue: () => {
             if (!socket || leavingQueue) return;
@@ -214,12 +222,10 @@ export function useGameSocket() {
         sendMove,
         startGame,
         spectateGame,
-        clearSearchMarker: () => { localStorage.removeItem('isSeeking'); setSpectatorError(""); },
+        clearSearchMarker: () => { localStorage.removeItem('isSeeking'); setQueueWarning(false); startGame(); },
         leaveSpectating: () => {
             useGameStore.getState().resetGame();
-            const url = new URL(window.location.href);
-            url.searchParams.delete('gameId');
-            window.history.replaceState(window.history.state, '', url);
+            navigate('/game', { replace: true });
             reconnect();
         },
         resignGame,
